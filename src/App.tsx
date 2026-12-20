@@ -1,0 +1,448 @@
+import { useCallback, useEffect, useState } from "react";
+import { AdminConsole } from "./components/admin/AdminConsole.tsx";
+import { AuthViews } from "./components/auth/AuthViews.tsx";
+import { BuyerApp, type BuyerRoute } from "./components/buyer/BuyerApp.tsx";
+import { LandingPage } from "./components/LandingPage.tsx";
+import { SellerApp, type SellerRoute } from "./components/seller/SellerApp.tsx";
+import { StudioWizard } from "./components/StudioWizard.tsx";
+import { ThemeToggle, type ThemeMode } from "./components/ui/ThemeToggle.tsx";
+import { api } from "./lib/api.ts";
+import {
+  enqueueOfflineListing,
+  loadOfflineQueue,
+  removeFromOfflineQueue,
+  type QueuedListing,
+} from "./lib/offlineQueue.ts";
+import type {
+  Artisan,
+  ArtisanNotification,
+  BuyerInquiry,
+  BuyerProfile,
+  ChatMessage,
+  LanguageCode,
+  MarketplaceOrder,
+  Product,
+  UserRole,
+} from "./types/index.ts";
+
+const DEFAULT_BUYER_PROFILE: BuyerProfile = {
+  id: "buyer-default",
+  businessName: "Bazaar Collective Sourcing",
+  contactPerson: "Ananya Verma",
+  businessCategory: "Handicrafts & Home Textiles",
+  businessType: "retailer",
+  location: "Mumbai, Maharashtra",
+  preferredCategories: ["textile", "pottery", "metalwork"],
+  expectedMonthlyQty: "100 – 500 units",
+  verified: true,
+};
+
+function normalizePath(raw: string): string {
+  const clean = raw.split("?")[0].split("#")[0];
+  if (clean.length > 1 && clean.endsWith("/")) return clean.slice(0, -1);
+  return clean || "/";
+}
+
+export default function App() {
+  const [pathname, setPathname] = useState<string>(() =>
+    normalizePath(window.location.pathname)
+  );
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [artisans, setArtisans] = useState<Artisan[]>([]);
+  const [activeArtisanId, setActiveArtisanId] = useState<string>("");
+  const [buyerProfile, setBuyerProfile] = useState<BuyerProfile>(DEFAULT_BUYER_PROFILE);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [inquiries, setInquiries] = useState<BuyerInquiry[]>([]);
+  const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
+  const [savedArtisanIds, setSavedArtisanIds] = useState<string[]>([]);
+  const [notifications, setNotifications] = useState<ArtisanNotification[]>([]);
+  const [geminiConfigured, setGeminiConfigured] = useState(false);
+
+  const [language, setLanguage] = useState<LanguageCode>(() => {
+    const saved = window.localStorage.getItem("kalasetu_lang") as LanguageCode | null;
+    return saved || "en";
+  });
+  const [selectedRole, setSelectedRole] = useState<UserRole>(() => {
+    const saved = window.localStorage.getItem("kalasetu_role") as UserRole | null;
+    return saved || "guest";
+  });
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState<QueuedListing[]>(() => loadOfflineQueue());
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = window.localStorage.getItem("kalasetu_theme");
+    return saved === "dark" ? "dark" : "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    window.localStorage.setItem("kalasetu_theme", theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }, []);
+
+  const navigate = useCallback((nextPath: string) => {
+    const clean = normalizePath(nextPath);
+    if (clean === "/seller/products/new") {
+      setWizardOpen(true);
+      setSelectedRole("seller");
+      window.localStorage.setItem("kalasetu_role", "seller");
+      setPathname("/seller/products");
+      window.history.pushState({}, "", "/seller/products");
+      return;
+    }
+    window.history.pushState({}, "", clean);
+    setPathname(clean);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setPathname(normalizePath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("kalasetu_lang", language);
+  }, [language]);
+
+  const handleSelectRole = useCallback((role: UserRole) => {
+    setSelectedRole(role);
+    window.localStorage.setItem("kalasetu_role", role);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .bootstrap()
+      .then((data) => {
+        if (!active) return;
+        setArtisans(data.artisans);
+        setActiveArtisanId((prev) => prev || data.artisans[0]?.id || "");
+        setBuyerProfile(data.buyerProfile || DEFAULT_BUYER_PROFILE);
+        setProducts(data.products);
+        setInquiries(data.inquiries);
+        setOrders(data.orders || []);
+        setMessages(data.messages || []);
+        setSavedProductIds(data.savedProductIds || []);
+        setSavedArtisanIds(data.savedArtisanIds || []);
+        setNotifications(data.notifications || []);
+        setGeminiConfigured(Boolean(data.geminiConfigured));
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load marketplace data.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeArtisan =
+    artisans.find((a) => a.id === activeArtisanId) || artisans[0];
+
+  const handleArtisanUpdated = useCallback((updated: Artisan) => {
+    setArtisans((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+  }, []);
+
+  const handleArtisanAuthenticated = useCallback((artisan: Artisan) => {
+    setArtisans((prev) => {
+      const exists = prev.some((a) => a.id === artisan.id);
+      return exists ? prev.map((a) => (a.id === artisan.id ? artisan : a)) : [artisan, ...prev];
+    });
+    setActiveArtisanId(artisan.id);
+  }, []);
+
+  const handleProductCreated = useCallback((product: Product) => {
+    setProducts((prev) => [product, ...prev]);
+  }, []);
+
+  const handleProductUpdated = useCallback((product: Product) => {
+    setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
+  }, []);
+
+  const handleProductDeleted = useCallback((id: string) => {
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const handleInquiryCreated = useCallback((inq: BuyerInquiry) => {
+    setInquiries((prev) => [inq, ...prev]);
+  }, []);
+
+  const handleInquiryUpdated = useCallback(
+    (inq: BuyerInquiry, createdOrder?: MarketplaceOrder) => {
+      setInquiries((prev) => prev.map((i) => (i.id === inq.id ? inq : i)));
+      if (createdOrder) {
+        setOrders((prev) => {
+          const exists = prev.some((o) => o.id === createdOrder.id);
+          return exists ? prev : [createdOrder, ...prev];
+        });
+      }
+    },
+    []
+  );
+
+  const handleOrderUpdated = useCallback((ord: MarketplaceOrder) => {
+    setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)));
+  }, []);
+
+  const handleMessageSent = useCallback((msg: ChatMessage) => {
+    setMessages((prev) => [...prev, msg]);
+  }, []);
+
+  const handleNotificationRead = useCallback((id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+    api.markNotificationRead(id).catch(() => {});
+  }, []);
+
+  const handleToggleSavedProduct = useCallback(async (productId: string) => {
+    const res = await api.toggleSavedProduct(productId);
+    setSavedProductIds(res.savedProductIds);
+  }, []);
+
+  const handleToggleSavedArtisan = useCallback(async (artisanId: string) => {
+    const res = await api.toggleSavedArtisan(artisanId);
+    setSavedArtisanIds(res.savedArtisanIds);
+  }, []);
+
+  const handleQueuedOffline = useCallback((draft: Partial<Product>) => {
+    enqueueOfflineListing(draft);
+    setOfflineQueue(loadOfflineQueue());
+  }, []);
+
+  const handleSyncQueue = useCallback(async () => {
+    if (offlineMode) return;
+    const current = loadOfflineQueue();
+    for (const item of current) {
+      try {
+        const { product } = await api.createProduct({ ...item.payload, published: true });
+        setProducts((prev) => [product, ...prev]);
+        setOfflineQueue(removeFromOfflineQueue(item.localId));
+      } catch {
+        // Leave item queued for retry
+      }
+    }
+  }, [offlineMode]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-bg flex flex-col items-center justify-center gap-3 text-ink">
+        <div className="w-9 h-9 rounded-full border-2 border-brand border-t-transparent animate-spin" />
+        <p className="text-sm font-medium text-ink-muted">Loading KalaSetu workspace...</p>
+      </div>
+    );
+  }
+
+  if (loadError || !activeArtisan) {
+    return (
+      <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-6 text-center gap-3">
+        <p className="text-lg font-bold text-ink">Unable to connect to marketplace backend</p>
+        <p className="text-sm text-ink-muted max-w-md">{loadError || "No artisan seed data available."}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="h-10 px-5 rounded-xl bg-brand text-white text-sm font-semibold cursor-pointer"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  // Determine route view
+  const isLandingRoute =
+    pathname === "/" ||
+    pathname === "/features" ||
+    pathname === "/how-it-works";
+
+  const renderView = () => {
+    if (isLandingRoute) {
+      return (
+        <LandingPage
+          onNavigate={navigate}
+          products={products}
+          artisans={artisans}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      );
+    }
+
+    if (
+      pathname === "/login" ||
+      pathname === "/register" ||
+      pathname === "/select-role" ||
+      pathname === "/onboarding"
+    ) {
+      const mode =
+        pathname === "/register"
+          ? "register"
+          : pathname === "/select-role"
+            ? "select-role"
+            : pathname === "/onboarding"
+              ? "onboarding"
+              : "login";
+      return (
+        <AuthViews
+          mode={mode}
+          language={language}
+          onSelectLanguage={setLanguage}
+          selectedRole={selectedRole}
+          onSelectRole={handleSelectRole}
+          activeArtisan={activeArtisan}
+          buyerProfile={buyerProfile}
+          onArtisanAuthenticated={handleArtisanAuthenticated}
+          onBuyerProfileUpdated={setBuyerProfile}
+          onNavigate={navigate}
+        />
+      );
+    }
+
+    if (pathname.startsWith("/seller")) {
+      const seg = pathname.split("/")[2] || "dashboard";
+      const valid: SellerRoute[] = [
+        "dashboard",
+        "products",
+        "studio",
+        "pricing",
+        "orders",
+        "messages",
+        "analytics",
+        "profile",
+      ];
+      const sellerRoute: SellerRoute = valid.includes(seg as SellerRoute)
+        ? (seg as SellerRoute)
+        : "dashboard";
+      return (
+        <SellerApp
+          route={sellerRoute}
+          onNavigate={navigate}
+          artisans={artisans}
+          activeArtisan={activeArtisan}
+          onSelectArtisan={setActiveArtisanId}
+          onArtisanUpdated={handleArtisanUpdated}
+          language={language}
+          onSelectLanguage={setLanguage}
+          products={products}
+          inquiries={inquiries}
+          orders={orders}
+          messages={messages}
+          notifications={notifications}
+          offlineMode={offlineMode}
+          onToggleOffline={() => setOfflineMode((v) => !v)}
+          offlineQueue={offlineQueue}
+          onSyncQueue={handleSyncQueue}
+          onOpenWizard={() => setWizardOpen(true)}
+          onProductUpdated={handleProductUpdated}
+          onProductDeleted={handleProductDeleted}
+          onInquiryUpdated={handleInquiryUpdated}
+          onOrderUpdated={handleOrderUpdated}
+          onMessageSent={handleMessageSent}
+          onNotificationRead={handleNotificationRead}
+        />
+      );
+    }
+
+    if (pathname.startsWith("/buyer")) {
+      const parts = pathname.split("/");
+      const seg = parts[2] || "dashboard";
+      const productId = seg === "products" ? parts[3] : undefined;
+      let buyerRoute: BuyerRoute = "dashboard";
+      if (seg === "explore") buyerRoute = "explore";
+      else if (seg === "products" && productId) buyerRoute = "product-detail";
+      else if (seg === "artisans") buyerRoute = "artisans";
+      else if (seg === "quotations") buyerRoute = "quotations";
+      else if (seg === "orders") buyerRoute = "orders";
+      else if (seg === "messages") buyerRoute = "messages";
+      else if (seg === "saved") buyerRoute = "saved";
+      else if (seg === "profile") buyerRoute = "profile";
+      return (
+        <BuyerApp
+          route={buyerRoute}
+          selectedProductId={productId}
+          onNavigate={navigate}
+          buyerProfile={buyerProfile}
+          onBuyerProfileUpdated={setBuyerProfile}
+          artisans={artisans}
+          products={products}
+          inquiries={inquiries}
+          orders={orders}
+          messages={messages}
+          savedProductIds={savedProductIds}
+          savedArtisanIds={savedArtisanIds}
+          language={language}
+          onSelectLanguage={setLanguage}
+          onToggleSavedProduct={handleToggleSavedProduct}
+          onToggleSavedArtisan={handleToggleSavedArtisan}
+          onInquiryCreated={handleInquiryCreated}
+          onInquiryUpdated={handleInquiryUpdated}
+          onMessageSent={handleMessageSent}
+        />
+      );
+    }
+
+    if (pathname.startsWith("/admin")) {
+      return (
+        <AdminConsole
+          onNavigate={navigate}
+          artisans={artisans}
+          products={products}
+          orders={orders}
+          onArtisanUpdated={handleArtisanUpdated}
+          onProductUpdated={handleProductUpdated}
+        />
+      );
+    }
+
+    // Fallback to landing page
+    return (
+      <LandingPage
+        onNavigate={navigate}
+        products={products}
+        artisans={artisans}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
+  };
+
+  return (
+    <>
+      {renderView()}
+      {!isLandingRoute && (
+        <div className="fixed bottom-5 right-5 z-50">
+          <ThemeToggle
+            theme={theme}
+            onToggle={toggleTheme}
+            className="size-11 shadow-lg"
+          />
+        </div>
+      )}
+      {wizardOpen && (
+        <StudioWizard
+          artisan={activeArtisan}
+          language={language}
+          offlineMode={offlineMode}
+          geminiConfigured={geminiConfigured}
+          onClose={() => setWizardOpen(false)}
+          onPublished={(product) => {
+            handleProductCreated(product);
+          }}
+          onQueuedOffline={handleQueuedOffline}
+        />
+      )}
+    </>
+  );
+}

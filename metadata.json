@@ -1,0 +1,6 @@
+{
+  "name": "KalaSetu",
+  "description": "AI-driven market linkage, smart studio photography, multilingual voice cataloging, and dynamic pricing for artisans and B2B buyers.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

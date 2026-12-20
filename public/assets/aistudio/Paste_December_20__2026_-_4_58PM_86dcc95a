@@ -1,0 +1,1332 @@
+# MASTER DEVELOPMENT PROMPT
+## AI-Driven Market Linkage & Smart Cataloguing Platform for Marginalized Artisans
+
+### PROJECT VISION
+
+Build a complete, premium, modern, AI-powered digital marketplace that connects traditional Indian artisans, weavers, handicraft manufacturers and marginalized micro-entrepreneurs directly with commercial buyers, wholesalers, retailers, exporters and businesses.
+
+The platform must act as an intelligent virtual business manager for artisans, helping them digitize their products, enhance product photography, generate professional catalogues, understand market pricing and access larger markets without requiring advanced technical knowledge.
+
+At the same time, it must provide commercial buyers with a sophisticated B2B marketplace where they can discover artisans, explore products, compare suppliers, request bulk quotations, negotiate and manage purchases.
+
+This is not a generic e-commerce website.
+
+It is a dual-sided AI-powered marketplace with two completely different user experiences connected through one unified backend.
+
+**Core philosophy:**
+
+CREATE → OPTIMIZE → CONNECT → GROW.
+
+The application must feel like a premium technology product designed by a world-class product design team, combining Apple's visual simplicity, Linear's interface precision, Stripe's professional aesthetics and Dribbble-quality creativity.
+
+---
+
+# PART 1: TECHNICAL ARCHITECTURE
+
+Build the application using:
+
+- Next.js with App Router.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Framer Motion for UI animations.
+- GSAP and ScrollTrigger for advanced scroll storytelling.
+- Lenis for smooth scrolling.
+- Lucide React for icons.
+- Reusable, modular React components.
+- Supabase or an equivalent backend for authentication and database management.
+- Cloudinary or equivalent for image storage and image transformations.
+- AI service integration through secure backend API routes.
+
+Use a scalable architecture with separate components, layouts, dashboards, services, hooks, types and reusable UI elements.
+
+Recommended route structure:
+
+PUBLIC WEBSITE:
+- /
+- /features
+- /how-it-works
+- /about
+- /contact
+
+ARTISAN APPLICATION:
+- /seller/dashboard
+- /seller/products
+- /seller/products/new
+- /seller/studio
+- /seller/pricing
+- /seller/orders
+- /seller/messages
+- /seller/analytics
+- /seller/profile
+
+COMMERCIAL BUYER APPLICATION:
+- /buyer/dashboard
+- /buyer/explore
+- /buyer/products/[id]
+- /buyer/artisans
+- /buyer/quotations
+- /buyer/orders
+- /buyer/messages
+- /buyer/saved
+- /buyer/profile
+
+AUTHENTICATION:
+- /login
+- /register
+- /onboarding
+- /select-role
+
+Keep the seller and buyer layouts visually related but functionally independent.
+
+Implement proper authentication, role-based access, protected routes and persistent data.
+
+Do not create a static-only mockup. Make all major interactions functional, with realistic demonstration data when backend credentials or external AI services are unavailable.
+
+---
+
+# PART 2: GLOBAL DESIGN SYSTEM
+
+### Visual identity
+
+Create a premium, minimalist, luxurious and highly polished interface.
+
+Design references:
+- Apple website.
+- Linear dashboard.
+- Stripe dashboard.
+- Modern Dribbble SaaS designs.
+- Premium fintech applications.
+- Contemporary editorial e-commerce platforms.
+
+### Colour palette
+
+Primary background: #F5F7FA.
+
+Primary surface: #FFFFFF.
+
+Primary text: #17191F.
+
+Secondary text: #788394.
+
+Primary blue: #477FE8.
+
+Light blue: #EAF3FF.
+
+Border: #E8EDF3.
+
+Success green: #269B70.
+
+Accent lime: #C5F36B.
+
+Use soft blue gradients, subtle shadows, glassmorphism and occasional lime accents.
+
+Avoid excessive gradients, strong saturated colours, unnecessary decoration and cluttered interfaces.
+
+### Typography
+
+Use Inter, Geist or Satoshi.
+
+Use:
+- Large editorial headlines.
+- Medium-weight section titles.
+- Clean body typography.
+- Consistent font hierarchy.
+- Generous line spacing.
+- Clear labels and readable form controls.
+
+### Components
+
+Create reusable:
+- Buttons.
+- Cards.
+- Input fields.
+- Dropdowns.
+- Modals.
+- Navigation bars.
+- Sidebars.
+- Product cards.
+- Artisan profile cards.
+- Statistic cards.
+- Status badges.
+- Tables.
+- Notification panels.
+- Empty states.
+- Loading skeletons.
+- Toast notifications.
+
+Use rounded corners between 18px and 28px, subtle borders, sophisticated shadows and consistent spacing.
+
+---
+
+# PART 3: PUBLIC LANDING PAGE
+
+Create an exceptional premium landing page that introduces the complete platform.
+
+The landing page should communicate the mission immediately: empowering traditional artisans through intelligent technology and connecting them to larger markets.
+
+### 3.1 Navigation bar
+
+Create a sticky, floating navbar with:
+- Premium brand logo.
+- Brand name.
+- Home.
+- Platform.
+- How It Works.
+- For Artisans.
+- For Buyers.
+- About.
+- Login.
+- Get Started CTA.
+
+Navbar behaviour:
+- Transparent or softly translucent at the top.
+- Smooth backdrop blur when scrolling.
+- Slightly reduced height after scrolling.
+- Smooth active-link indicators.
+- Mobile-responsive hamburger navigation.
+- Elegant hover animations.
+
+### 3.2 Hero section
+
+Create a visually stunning, large, centered hero section.
+
+Use an oversized headline:
+
+"Tradition Meets Technology. Opportunities Without Boundaries."
+
+Supporting description:
+
+"Empowering India's artisans with intelligent tools to create, showcase and sell their craftsmanship to the world."
+
+Include two CTA buttons:
+- Start Selling.
+- Explore Marketplace.
+
+Add a secondary text link:
+"Discover how it works."
+
+Create a layered hero composition with floating elements:
+- Artisan profile cards.
+- Product photography previews.
+- AI catalogue generation cards.
+- Pricing recommendation cards.
+- Buyer enquiry notifications.
+- Product category tags.
+- Small glassmorphism information panels.
+
+The cards should float independently with slow, subtle movement.
+
+Add a soft blue radial glow behind the hero composition.
+
+### 3.3 Hero motion
+
+Implement:
+- Kinetic typography revealing the headline line by line.
+- Subtle character stagger.
+- Overlapping ghost typography during transitions.
+- Floating cards with independent motion.
+- Gentle parallax.
+- Cursor-responsive movement.
+- CTA hover lift.
+- Magnetic cursor effect on selected desktop buttons.
+- Smooth fade-in of supporting text.
+- Staggered entrance of floating UI cards.
+
+Use Framer Motion for entrance and floating animations.
+
+Use GSAP only where complex scroll-based animation is needed.
+
+Respect reduced-motion preferences.
+
+### 3.4 Trust section
+
+Create a premium horizontal trust section.
+
+Heading:
+
+"Crafting opportunities across India's creative communities."
+
+Include a scrolling marquee with categories:
+- Handloom.
+- Textiles.
+- Pottery.
+- Embroidery.
+- Jewellery.
+- Woodcraft.
+- Bamboo craft.
+- Traditional paintings.
+
+Add a lime-green horizontal ticker with animated text:
+
+"MADE BY HANDS. POWERED BY INTELLIGENCE. CONNECTED TO THE WORLD."
+
+Use seamless infinite scrolling.
+
+Do not invent government endorsements or display company logos as real partners unless verified.
+
+### 3.5 Problem and solution section
+
+Heading:
+
+"Great craftsmanship deserves a bigger marketplace."
+
+Show three problem cards:
+
+1. Digital barriers.
+2. Limited market access.
+3. Difficulty creating professional product listings.
+
+Transition visually into three solution cards:
+
+1. AI-powered product digitisation.
+2. Intelligent pricing and cataloguing.
+3. Direct B2B market connections.
+
+Use a scroll-triggered transition where problem cards fade or move away and solution cards enter.
+
+### 3.6 Platform features section
+
+Create a beautiful bento grid layout.
+
+Feature cards:
+
+CARD 1: AI PRODUCT STUDIO
+Professional product images from ordinary mobile photographs.
+
+CARD 2: VOICE-TO-CATALOGUE
+Speak naturally in your language and generate professional product listings.
+
+CARD 3: SMART PRICING
+Understand production costs and receive intelligent selling-price recommendations.
+
+CARD 4: GLOBAL MARKET LINKAGE
+Connect directly with businesses and bulk buyers.
+
+CARD 5: MULTILINGUAL COMMUNICATION
+Break language barriers between artisans and commercial buyers.
+
+CARD 6: BUSINESS ANALYTICS
+Understand sales, product performance and business growth.
+
+Each card should have:
+- Distinct visual composition.
+- Subtle gradient.
+- Small animated illustration or UI preview.
+- Hover lift.
+- Scroll-triggered reveal.
+- Short description.
+
+### 3.7 Interactive AI showcase
+
+Create a visually impressive showcase demonstrating the transformation of an ordinary product into a professional digital catalogue.
+
+Use a pinned scroll section.
+
+As the user scrolls:
+
+STEP 1:
+Display an ordinary artisan product photograph.
+
+STEP 2:
+Show background removal and image enhancement.
+
+STEP 3:
+Show voice input being converted into text.
+
+STEP 4:
+Reveal a generated multilingual product description.
+
+STEP 5:
+Reveal AI pricing recommendations.
+
+STEP 6:
+Show the finished product listing appearing in the marketplace.
+
+Use layered cards, horizontal transitions, smooth progress indicators and subtle parallax.
+
+Keep the showcase interactive and visually understandable.
+
+### 3.8 Two-sided platform section
+
+Create two large, premium cards.
+
+ARTISAN CARD:
+"Your Craft. Your Business. Your Growth."
+
+Display:
+- AI product studio.
+- Voice catalogue creation.
+- Pricing assistant.
+- Product management.
+- Orders and enquiries.
+
+CTA: Explore Seller Experience.
+
+BUYER CARD:
+"Discover Craftsmanship. Source Directly."
+
+Display:
+- Smart discovery.
+- Verified artisan profiles.
+- Bulk ordering.
+- Quotations.
+- Supplier communication.
+
+CTA: Explore Buyer Experience.
+
+Use contrasting but complementary visual treatments.
+
+### 3.9 Testimonials
+
+Create an elegant stacked testimonial carousel.
+
+Show realistic demonstration testimonials clearly marked as sample content.
+
+Include:
+- Artisan portrait.
+- Name.
+- Craft category.
+- Location.
+- Testimonial.
+- Business growth indicators, only when explicitly identified as illustrative.
+
+Use fanned cards with subtle 3D rotation and smooth transitions.
+
+### 3.10 Impact section
+
+Heading:
+
+"Technology that creates opportunities."
+
+Display animated counters for:
+- Artisans onboarded.
+- Products digitized.
+- Business connections.
+- Market enquiries.
+
+Use clearly labelled illustrative demo values until actual platform data exists.
+
+Add a large editorial statement about inclusive digital entrepreneurship.
+
+### 3.11 FAQ section
+
+Include questions:
+
+- Who can use the platform?
+- How does AI product cataloguing work?
+- Which regional languages are supported?
+- Can artisans use voice instead of typing?
+- How are product prices calculated?
+- How can businesses purchase products in bulk?
+- Is artisan verification available?
+- Can sellers communicate with buyers in their preferred languages?
+
+Use smooth accordion animations.
+
+### 3.12 Newsletter section
+
+Create a minimal, luxurious newsletter section.
+
+Headline:
+
+"Be part of the next chapter of Indian craftsmanship."
+
+Include email input and Subscribe CTA.
+
+### 3.13 Premium footer
+
+Include:
+- Brand identity.
+- Mission statement.
+- Platform links.
+- Seller resources.
+- Buyer resources.
+- Contact information.
+- Privacy policy.
+- Terms.
+- Social links.
+
+Use a spacious dark footer with subtle gradient lighting.
+
+---
+
+# PART 4: ARTISAN / SELLER APPLICATION
+
+This is the most important functional application experience.
+
+Design it mobile-first.
+
+The target user may have limited digital literacy, so prioritise simplicity, accessibility and clear actions.
+
+Use a responsive sidebar on desktop and a bottom navigation bar on mobile.
+
+Primary navigation:
+- Home.
+- My Products.
+- AI Studio.
+- Orders.
+- Profile.
+
+Additional navigation:
+- Pricing Assistant.
+- Messages.
+- Analytics.
+- Settings.
+
+### 4.1 Seller onboarding
+
+Create a friendly onboarding process.
+
+Step 1: Select language.
+
+Step 2: Enter name and mobile number.
+
+Step 3: Select craft category.
+
+Step 4: Enter location.
+
+Step 5: Upload profile photograph, if desired.
+
+Step 6: Enter business details.
+
+Step 7: Complete artisan profile.
+
+Provide voice guidance and simple illustrations.
+
+Support:
+- Hindi.
+- English.
+- Gujarati.
+- Other configurable regional languages.
+
+Avoid making language selection mandatory before allowing exploration.
+
+### 4.2 Seller dashboard
+
+Create a polished dashboard with a personalised welcome message:
+
+"Namaste, welcome back!"
+
+Display:
+- Total products.
+- Active orders.
+- Pending enquiries.
+- Monthly sales.
+- Product availability.
+- Recent activity.
+
+Add a prominent primary action:
+
+"+ Add New Product"
+
+Add a visually attractive AI assistant card:
+
+"Let AI handle your product listing."
+
+Include:
+- Create catalogue.
+- Enhance product image.
+- Calculate product price.
+
+Create an activity timeline and simplified business insights.
+
+Avoid complicated financial charts.
+
+### 4.3 Add product workflow
+
+This must be one of the best-designed experiences in the application.
+
+Create a guided multi-step product creation flow.
+
+STEP 1: CAPTURE PRODUCT
+
+Options:
+- Open camera.
+- Upload photograph.
+- Select multiple photographs.
+
+Provide a simple camera interface with guidance.
+
+STEP 2: AI IMAGE ENHANCEMENT
+
+Display:
+- Original image.
+- Enhanced image.
+- Background removal.
+- Lighting correction.
+- Cropping.
+- Product isolation.
+
+Include a before-and-after slider.
+
+Allow:
+- Accept changes.
+- Revert.
+- Retake photograph.
+- Upload another image.
+
+Preserve product details and actual product colours.
+
+STEP 3: VOICE DESCRIPTION
+
+Display a large microphone button.
+
+Text:
+
+"Tell us about your product in your own language."
+
+Allow recording and audio upload.
+
+Show:
+- Recording indicator.
+- Waveform.
+- Recording duration.
+- Transcribed text.
+- Editable transcription.
+
+STEP 4: AI CATALOGUE GENERATION
+
+Generate:
+- Product title.
+- English description.
+- Hindi description.
+- Regional-language description where supported.
+- Category.
+- Material.
+- Colour.
+- Craftsmanship.
+- Keywords.
+- SEO tags.
+
+Use extracted information only.
+
+Ask for missing product specifications rather than inventing them.
+
+STEP 5: PRODUCT SPECIFICATIONS
+
+Editable fields:
+- Product name.
+- Category.
+- Material.
+- Dimensions.
+- Weight.
+- Colour.
+- Manufacturing time.
+- Stock quantity.
+- Minimum order quantity.
+- Production location.
+
+STEP 6: REVIEW AND PUBLISH
+
+Display a beautiful preview of the completed listing.
+
+Buttons:
+- Save Draft.
+- Edit Details.
+- Publish Product.
+
+Show successful publishing confirmation.
+
+### 4.4 AI image studio
+
+Create a standalone professional AI image-editing workspace.
+
+Layout:
+- Left-side editing tools.
+- Large central image canvas.
+- Right-side enhancement settings.
+- Bottom action bar.
+
+Features:
+- Background removal.
+- Background replacement.
+- Brightness adjustment.
+- Contrast adjustment.
+- Crop and resize.
+- Image enhancement.
+- Product photography presets.
+- Before-and-after comparison.
+
+Use a premium editing interface similar to modern creative software, but keep controls simple.
+
+### 4.5 AI pricing assistant
+
+Create a dedicated pricing dashboard.
+
+Allow artisans to input:
+
+- Raw material cost.
+- Labour cost.
+- Production time.
+- Packaging cost.
+- Transportation.
+- Desired profit margin.
+- Product quantity.
+
+AI should calculate:
+- Total production cost.
+- Suggested selling price.
+- Estimated profit.
+- Bulk pricing.
+- Suggested price range.
+
+Where reliable market data is available, compare similar products and display the source and date.
+
+Display a visual pricing breakdown.
+
+Example:
+
+Material: ₹180.
+
+Labour: ₹120.
+
+Packaging: ₹50.
+
+Desired profit: ₹150.
+
+Suggested price: ₹500.
+
+Mark example calculations as illustrative.
+
+Provide:
+- Accept suggested price.
+- Edit price.
+- Save price.
+
+Never claim that an estimated price is a verified current market price.
+
+### 4.6 My products
+
+Create a product-management dashboard.
+
+Display product cards with:
+- Product image.
+- Product name.
+- Price.
+- Category.
+- Availability.
+- Stock.
+- Listing status.
+
+Features:
+- Search.
+- Category filters.
+- Edit.
+- Delete.
+- Duplicate.
+- Publish or unpublish.
+- View product.
+- Share listing.
+
+Provide grid and list views.
+
+### 4.7 Orders and enquiries
+
+Create an order-management interface.
+
+Tabs:
+- All.
+- New enquiries.
+- Pending quotations.
+- Confirmed orders.
+- In production.
+- Shipped.
+- Completed.
+
+Each order should display:
+- Buyer name.
+- Product.
+- Quantity.
+- Requested price.
+- Delivery requirements.
+- Order status.
+
+Provide accept, reject and quotation actions.
+
+### 4.8 Messages
+
+Create a clean conversation interface.
+
+Features:
+- Buyer conversations.
+- Text messages.
+- Translation.
+- Voice messages.
+- Product sharing.
+- Quotation attachments.
+- Order references.
+
+Include a language translation indicator.
+
+### 4.9 Seller analytics
+
+Display:
+- Product views.
+- Buyer enquiries.
+- Conversion rate.
+- Sales.
+- Best-performing products.
+- Monthly growth.
+
+Use understandable graphs and simple labels.
+
+---
+
+# PART 5: COMMERCIAL BUYER APPLICATION
+
+This is a completely separate experience designed for professional buyers and businesses.
+
+It should feel like a premium B2B marketplace rather than a simplified artisan dashboard.
+
+Use professional product photography, structured information, powerful discovery and efficient purchasing workflows.
+
+### 5.1 Buyer onboarding
+
+Collect:
+- Business name.
+- Contact person.
+- Business category.
+- Business location.
+- Business type.
+- Intended purchase categories.
+- Expected purchasing quantities.
+
+Provide buyer verification where appropriate.
+
+### 5.2 Buyer dashboard
+
+Headline:
+
+"Discover craftsmanship. Source with confidence."
+
+Display:
+- Search bar.
+- Recommended products.
+- Featured artisans.
+- Popular categories.
+- Recently added products.
+- Trending collections.
+- Saved suppliers.
+- Active quotations.
+- Recent orders.
+
+Create visually impressive product collections.
+
+### 5.3 Smart marketplace discovery
+
+Create an advanced discovery experience.
+
+Search by:
+- Product name.
+- Category.
+- Material.
+- Craft.
+- Location.
+- Price.
+- Minimum order quantity.
+- Availability.
+- Artisan.
+
+Include natural-language AI search.
+
+Example:
+
+"Find handmade cotton bags from Gujarat for corporate gifting, available in bulk quantities of 100 or more."
+
+Allow filters:
+- Product category.
+- Price range.
+- Location.
+- Material.
+- Quantity.
+- Verified seller.
+- Production time.
+
+Provide sorting:
+- Relevance.
+- Price.
+- Recently added.
+- Popularity.
+
+### 5.4 Marketplace product cards
+
+Every product card should include:
+- High-quality image.
+- Product name.
+- Artisan name.
+- Location.
+- Price.
+- Minimum order quantity.
+- Craft category.
+- Verification indicator where applicable.
+
+Add:
+- Save to favourites.
+- Quick preview.
+- View details.
+- Request quotation.
+
+Use subtle hover lift and image zoom.
+
+### 5.5 Product detail page
+
+Create an elegant, information-rich product detail layout.
+
+Left:
+- Main product image.
+- Additional photographs.
+- Image gallery.
+- Zoom interaction.
+
+Right:
+- Product title.
+- Price.
+- Description.
+- Artisan information.
+- Material.
+- Dimensions.
+- Craft details.
+- Available quantity.
+- Minimum order quantity.
+- Production time.
+- Delivery details.
+
+Primary actions:
+- Request Bulk Quotation.
+- Contact Artisan.
+- Save Product.
+
+Below:
+- Artisan profile.
+- Similar products.
+- Related artisans.
+- Product reviews where available.
+
+### 5.6 Bulk quotation system
+
+Create a complete B2B quotation workflow.
+
+Buyer enters:
+- Required quantity.
+- Target price.
+- Delivery location.
+- Required delivery date.
+- Additional requirements.
+
+Submit quotation request.
+
+Seller receives the request and can:
+- Accept.
+- Reject.
+- Send a quotation.
+- Suggest a different price.
+- Provide production timelines.
+
+Buyer can:
+- Review quotation.
+- Accept quotation.
+- Request modification.
+- Reject quotation.
+
+Maintain quotation status and conversation history.
+
+### 5.7 Supplier and artisan directory
+
+Create a dedicated artisan discovery section.
+
+Each artisan profile should display:
+- Profile photograph.
+- Name.
+- Location.
+- Craft speciality.
+- Product catalogue.
+- Business information.
+- Verification status.
+- Available products.
+- Production capabilities.
+- Contact option.
+
+Allow buyers to save artisans as preferred suppliers.
+
+### 5.8 Buyer orders
+
+Create:
+- Order history.
+- Pending orders.
+- Confirmed orders.
+- Production tracking.
+- Dispatch tracking.
+- Completed orders.
+
+Display order timelines and status indicators.
+
+### 5.9 Buyer communication
+
+Build a professional messaging centre.
+
+Features:
+- Conversation history.
+- Product references.
+- Quotation discussion.
+- Multilingual translation.
+- Attachments.
+- Order-specific messages.
+
+---
+
+# PART 6: ADVANCED ANIMATION AND INTERACTION SYSTEM
+
+Animations must be sophisticated, fluid, purposeful and consistent.
+
+Use Framer Motion for component transitions and GSAP ScrollTrigger for complex scroll experiences.
+
+Use Lenis for smooth scrolling on the public website.
+
+Do not allow Lenis or complex scroll effects to interfere with form controls, accessibility or dashboard usability.
+
+### A. Scroll-triggered reveal
+
+Every major landing-page section should have:
+- Fade-in.
+- Staggered child animations.
+- Slight vertical movement.
+- Smooth opacity transitions.
+- Subtle scaling.
+
+Trigger animations as elements enter the viewport.
+
+### B. Pinned scroll sections
+
+Create pinned storytelling sections.
+
+While the user scrolls:
+- Keep the section container fixed.
+- Animate its internal content.
+- Transition product images.
+- Change text.
+- Reveal AI processing stages.
+- Update progress indicators.
+
+Release the pin smoothly after the sequence completes.
+
+### C. Kinetic typography
+
+Use oversized typography.
+
+Animate:
+- Headline lines individually.
+- Word-by-word reveals.
+- Character staggering.
+- Ghost text overlap.
+- Smooth line transitions.
+
+Avoid excessive motion that makes text difficult to read.
+
+### D. Parallax
+
+Implement multiple depth layers.
+
+Examples:
+- Background gradients move slowly.
+- Floating cards move at different speeds.
+- Product images shift subtly.
+- Decorative shapes move independently.
+
+Use restrained movement.
+
+### E. Infinite marquee
+
+Create a seamless ticker containing:
+- Craft categories.
+- Artisan-related phrases.
+- Product icons.
+- Platform messaging.
+
+Use a distinctive lime-green strip for one important marquee section.
+
+Ensure seamless looping without visible gaps.
+
+### F. Stacked and fanned cards
+
+Use interactive card compositions.
+
+Cards should:
+- Overlap.
+- Rotate slightly.
+- Respond to hover.
+- Transition between active and inactive states.
+- Animate into stacked positions.
+
+Use these effects in testimonials and product showcases.
+
+### G. Micro-interactions
+
+Implement:
+- Button hover lift.
+- Smooth active states.
+- Magnetic desktop CTA buttons.
+- Animated navigation indicators.
+- Input focus effects.
+- Card hover elevation.
+- Image hover zoom.
+- Smooth modal transitions.
+- Animated loading states.
+- Toast notifications.
+- Animated counters.
+- Accordion transitions.
+
+### H. Performance and accessibility
+
+- Use GPU-friendly transforms.
+- Avoid unnecessary re-rendering.
+- Lazy-load noncritical images.
+- Respect prefers-reduced-motion.
+- Avoid scroll-jacking.
+- Keep animations smooth on mobile.
+- Disable magnetic cursor effects on touch devices.
+
+---
+
+# PART 7: ADMIN AND GOVERNMENT PARTNER DASHBOARD
+
+Build an optional administrative interface.
+
+Features:
+- Artisan verification.
+- Buyer verification.
+- Product moderation.
+- Category management.
+- Marketplace statistics.
+- User management.
+- Order monitoring.
+- Reports and analytics.
+- Programme impact tracking.
+
+Display:
+- Total registered artisans.
+- Active businesses.
+- Total product listings.
+- Marketplace enquiries.
+- Completed transactions.
+
+Keep this separate from the primary seller and buyer experience.
+
+---
+
+# PART 8: AI INTEGRATION REQUIREMENTS
+
+AI features must be designed as real application capabilities, not merely decorative AI buttons.
+
+### AI image enhancement
+
+Input: Product image.
+
+Output:
+- Background-cleaned image.
+- Improved lighting.
+- Standardised product presentation.
+
+Use an actual image-processing service or a clearly labelled simulated demo.
+
+### Speech-to-text and multilingual NLP
+
+Input: Voice recording in a supported regional language.
+
+Output:
+- Transcribed text.
+- English product description.
+- Hindi product description.
+- Extracted product attributes.
+- Search keywords.
+
+Provide editable results and confidence or correction handling where appropriate.
+
+### Dynamic pricing intelligence
+
+Input:
+- Product information.
+- Material costs.
+- Labour costs.
+- Production time.
+- Desired profit.
+- Available comparable market data.
+
+Output:
+- Cost breakdown.
+- Recommended price range.
+- Suggested selling price.
+- Estimated margin.
+- Bulk pricing recommendations.
+
+Use transparent calculations and real market data where available.
+
+### Smart marketplace recommendations
+
+Recommend products based on:
+- Buyer interests.
+- Purchase categories.
+- Search activity.
+- Budget.
+- Product attributes.
+
+Do not invent stock, supplier verification, reviews, market prices or transaction history.
+
+---
+
+# PART 9: DATABASE AND BACKEND
+
+Create a structured database with the following entities:
+
+1. Users.
+2. Artisan profiles.
+3. Buyer profiles.
+4. Products.
+5. Product images.
+6. Product categories.
+7. Product attributes.
+8. Pricing records.
+9. Quotations.
+10. Orders.
+11. Messages.
+12. Reviews.
+13. Saved products.
+14. Notifications.
+15. Artisan verification records.
+
+Implement:
+- Role-based authentication.
+- Secure API routes.
+- Input validation.
+- Database relationships.
+- Image upload handling.
+- Protected resources.
+- Error handling.
+- Loading states.
+- Empty states.
+
+Ensure that buyers cannot edit seller inventory and sellers cannot access other sellers' private business information.
+
+---
+
+# PART 10: RESPONSIVENESS
+
+The entire application must be responsive.
+
+DESKTOP:
+- Spacious layouts.
+- Sidebar dashboards.
+- Large product grids.
+- Premium hero compositions.
+- Rich interaction.
+
+TABLET:
+- Adaptive grids.
+- Collapsible navigation.
+- Comfortable touch targets.
+
+MOBILE:
+- Mobile-first seller experience.
+- Bottom navigation.
+- Large accessible buttons.
+- Simplified forms.
+- Responsive product cards.
+- Camera-friendly workflows.
+- Voice-first catalogue creation.
+- No horizontal overflow.
+
+The seller experience must be particularly easy to use on lower-end Android devices and slower internet connections.
+
+---
+
+# PART 11: SEO AND PRODUCTION QUALITY
+
+Implement:
+- Semantic HTML.
+- SEO-friendly page titles.
+- Meta descriptions.
+- Open Graph metadata.
+- Proper heading hierarchy.
+- Accessible labels.
+- Optimised images.
+- Lazy loading.
+- Responsive image sizes.
+- Error boundaries.
+- Meaningful loading indicators.
+- Clean TypeScript types.
+- Reusable components.
+- Consistent design tokens.
+- Secure environment variables.
+
+Do not expose API keys in frontend code.
+
+Use realistic demo data and clearly distinguish demonstration information from actual marketplace information.
+
+---
+
+# PART 12: FINAL DEVELOPMENT INSTRUCTIONS
+
+The final result must feel like a premium, fully designed digital product, not a basic student project.
+
+Prioritise the following:
+
+1. Exceptional visual design.
+2. Complete seller and buyer experiences.
+3. Functional navigation.
+4. Realistic product-management workflows.
+5. AI-assisted catalogue creation.
+6. Transparent pricing intelligence.
+7. Working quotation workflows.
+8. Smooth, high-quality animations.
+9. Responsive mobile interfaces.
+10. Clean and maintainable code.
+
+Do not make every page look identical.
+
+The public landing page should be visually expressive and immersive.
+
+The seller dashboard should be extremely simple, friendly and accessible.
+
+The buyer dashboard should be professional, product-focused and efficient.
+
+The AI studio should look like a modern creative workspace.
+
+The quotation system should feel like a professional B2B business tool.
+
+### IMPORTANT IMPLEMENTATION RULES
+
+- Build actual working screens, not just a landing page.
+- Do not stop after generating the hero section.
+- Do not create fake functionality that only changes button text.
+- Use reusable components.
+- Keep seller and buyer experiences separate.
+- Connect both sides through shared product and order data.
+- Provide functional navigation between all main routes.
+- Use realistic Indian artisan products and locations in demonstration data.
+- Do not use AI-generated imagery as a substitute for actual product functionality.
+- Use appropriate genuine craft photography or clearly labelled placeholders.
+- Do not invent government partnerships or verified business claims.
+- Make the application usable even when external AI APIs are not configured by providing clearly labelled demo workflows.
+- Implement proper empty states and error handling.
+- Ensure all major buttons and forms have meaningful actions.
+
+### FINAL EXPECTED RESULT
+
+Deliver a complete, visually exceptional, responsive AI-driven artisan marketplace consisting of:
+
+1. A premium public landing website.
+2. A dedicated artisan/seller application.
+3. A dedicated commercial buyer application.
+4. An AI product photography and enhancement studio.
+5. A multilingual voice-powered catalogue generator.
+6. An intelligent product pricing assistant.
+7. A B2B product discovery marketplace.
+8. A bulk quotation and negotiation system.
+9. An artisan and supplier directory.
+10. An optional administration dashboard.
+
+The experience should communicate one powerful message:
+
+**"Preserving traditional craftsmanship. Empowering artisans. Connecting local talent to global opportunities."**
+
+Make the product look and feel like a venture-backed technology startup with a meaningful social impact, world-class UI/UX and a technically scalable foundation.
