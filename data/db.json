@@ -47,8 +47,8 @@
       "verifiedGI": true,
       "verifiedStatus": "verified",
       "onboardedAt": "2026-11-05",
-      "monthlyRevenue": 24900,
-      "completedOrders": 18,
+      "monthlyRevenue": 52260,
+      "completedOrders": 19,
       "activeListings": 1,
       "productionCapacity": "150–220 vases / month",
       "bio": "Quartz-glazed ceramicist firing lead-free cobalt floral vases, platters, and hospitality decor pieces with export-safe foam packaging.",
@@ -636,10 +636,10 @@
       "deliveryLocation": "Udaipur, Rajasthan",
       "requiredByDate": "2027-01-25",
       "message": "Looking for 18 matching 10-inch cobalt vases for suite renovations with foam-safe delivery to Udaipur.",
-      "status": "countered",
+      "status": "accepted",
       "counterPricePerUnit": 1520,
       "productionTimelineDays": 12,
-      "artisanResponse": "Can deliver 18 export-packed vases at ₹1,520 each within 12 days.",
+      "artisanResponse": "Accepted counter-offer of ₹1520/unit.",
       "history": [
         {
           "at": "2026-12-18T17:10:00Z",
@@ -653,13 +653,38 @@
           "action": "Sent counter-offer",
           "pricePerUnit": 1520,
           "note": "Includes double foam protection."
+        },
+        {
+          "at": "2026-12-21T14:38:48.527Z",
+          "actor": "buyer",
+          "action": "Buyer accepted counter-offer",
+          "pricePerUnit": 1480,
+          "note": "Accepted counter-offer of ₹1520/unit."
         }
       ],
       "createdAt": "2026-12-18T17:10:00Z",
-      "updatedAt": "2026-12-19T04:15:00Z"
+      "updatedAt": "2026-12-21T14:38:48.527Z"
     }
   ],
   "orders": [
+    {
+      "id": "ord-1797863928531",
+      "orderNumber": "KS-ORD-3610",
+      "inquiryId": "inq-103",
+      "productId": "prod-bluepottery-01",
+      "productTitle": "Hand-Painted Jaipur Blue Pottery Floral Ceramic Vase (10 in)",
+      "productImage": "/src/assets/images/craft_blue_pottery_1797765149344.jpg",
+      "artisanId": "art-harish",
+      "artisanName": "Harish Kumhar",
+      "buyerOrganization": "Aravalli Heritage Hotels",
+      "quantity": 18,
+      "unitPrice": 1520,
+      "totalAmount": 27360,
+      "deliveryLocation": "Udaipur, Rajasthan",
+      "status": "confirmed",
+      "createdAt": "2026-12-21T14:38:48.527Z",
+      "updatedAt": "2026-12-21T14:38:48.527Z"
+    },
     {
       "id": "ord-1797773812667",
       "orderNumber": "KS-ORD-7375",
@@ -815,6 +840,13 @@
   ],
   "newsletter": [],
   "jobs": [
+    {
+      "id": "job-1797859249649-sg8i2",
+      "type": "search",
+      "status": "completed",
+      "createdAt": "2026-12-21T13:20:49.649Z",
+      "updatedAt": "2026-12-21T13:20:49.703Z"
+    },
     {
       "id": "job-1797773705308-tj3xi",
       "type": "tts",

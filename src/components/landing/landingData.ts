@@ -15,8 +15,8 @@ export const CRAFT_IMAGES = {
 } as const;
 
 export const NAV_LINKS = [
-  { label: "Marketplace", href: "#marketplace" },
   { label: "Story", href: "#story" },
+  { label: "Marketplace", href: "#marketplace" },
   { label: "Plans", href: "#membership" },
   { label: "Community", href: "#community" },
   { label: "Showcase", href: "#showcase" },

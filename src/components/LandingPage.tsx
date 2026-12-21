@@ -109,8 +109,12 @@ export function LandingPage({
   const [menuOpen, setMenuOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [activeSection, setActiveSection] = useState("hero");
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const navRef = useRef<HTMLElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const lenisRef = useRef<Lenis | null>(null);
   const heroRef = useRef<HTMLElement>(null);
   const storyRef = useRef<HTMLElement>(null);
   const marketRef = useRef<HTMLElement>(null);
@@ -209,11 +213,13 @@ export function LandingPage({
   useEffect(() => {
     if (window.matchMedia(MEDIA.reduce).matches) return;
     const lenis = new Lenis({ duration: 1.15, smoothWheel: true, touchMultiplier: 1.5 });
+    lenisRef.current = lenis;
     lenis.on("scroll", ScrollTrigger.update);
     const tick = (time: number) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
     return () => {
+      lenisRef.current = null;
       gsap.ticker.remove(tick);
       lenis.destroy();
     };
@@ -229,34 +235,96 @@ export function LandingPage({
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
 
-  // Navbar hide/show on scroll
+  // Always-visible navbar entrance + scroll tracking (active section & progress)
   useEffect(() => {
     const el = navRef.current;
     if (!el) return;
+
+    const sectionIds = NAV_LINKS.map((link) => link.href.slice(1));
+    let lastActive = "hero";
+    let lastScrolled = false;
+
+    const updateScrollState = () => {
+      const scrollY = window.scrollY;
+      const maxScroll = Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        1
+      );
+      const progress = Math.min(Math.max(scrollY / maxScroll, 0), 1);
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${progress})`;
+      }
+
+      const scrolled = scrollY > 24;
+      if (scrolled !== lastScrolled) {
+        lastScrolled = scrolled;
+        setIsScrolled(scrolled);
+      }
+
+      const anchorY = Math.min(window.innerHeight * 0.35, 260);
+      let current = "hero";
+      for (const id of sectionIds) {
+        const sec = document.getElementById(id);
+        if (!sec) continue;
+        const rect = sec.getBoundingClientRect();
+        if (rect.top <= anchorY) {
+          current = id;
+        }
+      }
+
+      if (current !== lastActive) {
+        lastActive = current;
+        setActiveSection(current);
+      }
+    };
+
     const ctx = gsap.context(() => {
-      const show = (visible: boolean) =>
-        gsap.to(el, { yPercent: visible ? 0 : -170, duration: 0.55, ease: "power3.out", overwrite: true });
+      const mm = gsap.matchMedia();
+      mm.add(`not all and ${MEDIA.reduce}`, () => {
+        gsap.from(el, { yPercent: -100, duration: 0.9, ease: "expo.out", delay: 0.1 });
+      });
 
       ScrollTrigger.create({
         start: 0,
         end: "max",
-        onUpdate: (self) => {
-          if (menuOpenRef.current) return show(true);
-          show(!(self.direction === 1 && self.scroll() > 160));
-        },
+        onUpdate: updateScrollState,
       });
-
-      const mm = gsap.matchMedia();
-      mm.add(`not all and ${MEDIA.reduce}`, () => {
-        gsap.from(el, { yPercent: -170, duration: 1.1, ease: "expo.out", delay: 0.15 });
-      });
-
-      const onFocus = () => show(true);
-      el.addEventListener("focusin", onFocus);
-      return () => el.removeEventListener("focusin", onFocus);
     }, el);
-    return () => ctx.revert();
+
+    updateScrollState();
+    window.addEventListener("scroll", updateScrollState, { passive: true });
+    window.addEventListener("resize", updateScrollState);
+
+    return () => {
+      window.removeEventListener("scroll", updateScrollState);
+      window.removeEventListener("resize", updateScrollState);
+      ctx.revert();
+    };
   }, []);
+
+  const handleNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string
+  ) => {
+    const id = href.slice(1);
+    const target = document.getElementById(id);
+    if (!target) return;
+
+    e.preventDefault();
+    setActiveSection(id);
+    setMenuOpen(false);
+
+    // Pinned sections (#marketplace) and #hero align cleanly at top 0
+    const offset = id === "hero" || id === "marketplace" ? 0 : -64;
+
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(target, { offset, duration: 1 });
+    } else {
+      const top = Math.max(target.getBoundingClientRect().top + window.scrollY + offset, 0);
+      window.scrollTo({ top, behavior: "smooth" });
+    }
+  };
 
   // Hero animations
   useEffect(() => {
@@ -738,29 +806,51 @@ export function LandingPage({
         Skip to content
       </a>
 
-      {/* Full-length edge-to-edge Navbar */}
+      {/* Full-length edge-to-edge sticky Navbar */}
       <header ref={navRef} className="fixed inset-x-0 top-0 z-50 w-full">
         <div className="flex w-full flex-col">
           <nav
             aria-label="Primary"
-            className="pallet-glass flex w-full items-center justify-between gap-4 border-x-0 border-t-0 px-4 py-2.5 shadow-float md:px-8"
+            className={`pallet-glass relative flex w-full items-center justify-between gap-4 border-x-0 border-t-0 px-4 py-2.5 transition-shadow duration-300 md:px-8 ${
+              isScrolled ? "shadow-float" : "shadow-card"
+            }`}
           >
-            <a href="#hero" aria-label="KalaSetu home" className="inline-flex items-center gap-2 rounded-full">
+            <a
+              href="#hero"
+              onClick={(e) => handleNavClick(e, "#hero")}
+              aria-label="KalaSetu home"
+              className="inline-flex items-center gap-2 rounded-full"
+            >
               <BrandMark className="size-8" />
               <span className="text-lg font-bold tracking-tight text-pb-ink">KalaSetu</span>
             </a>
 
             <ul className="hidden items-center gap-1 md:flex">
-              {NAV_LINKS.map((link) => (
-                <li key={link.href}>
-                  <a
-                    href={link.href}
-                    className="rounded-full px-4 py-2 text-sm font-medium text-pb-ink-muted transition-colors hover:bg-pb-paper hover:text-pb-ink"
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              ))}
+              {NAV_LINKS.map((link) => {
+                const isActive = activeSection === link.href.slice(1);
+                return (
+                  <li key={link.href}>
+                    <a
+                      href={link.href}
+                      onClick={(e) => handleNavClick(e, link.href)}
+                      aria-current={isActive ? "location" : undefined}
+                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all duration-200 ${
+                        isActive
+                          ? "bg-pb-ink text-pb-paper shadow-sm"
+                          : "text-pb-ink-muted hover:bg-pb-paper hover:text-pb-ink"
+                      }`}
+                    >
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 rounded-full bg-pb-zest"
+                        />
+                      )}
+                      {link.label}
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
 
             <div className="flex items-center gap-2">
@@ -792,6 +882,18 @@ export function LandingPage({
                 {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
             </div>
+
+            {/* Scroll progress track */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-pb-border/40"
+            >
+              <div
+                ref={progressBarRef}
+                className="h-full w-full origin-left bg-gradient-to-r from-pb-zest via-pb-tangerine to-pb-blush will-change-transform"
+                style={{ transform: "scaleX(0)" }}
+              />
+            </div>
           </nav>
 
           {menuOpen && (
@@ -799,18 +901,32 @@ export function LandingPage({
               id="mobile-menu"
               className="pallet-glass mx-3 mt-2 rounded-3xl p-3 shadow-float md:hidden"
             >
-              <ul className="flex flex-col">
-                {NAV_LINKS.map((link) => (
-                  <li key={link.href}>
-                    <a
-                      href={link.href}
-                      onClick={() => setMenuOpen(false)}
-                      className="block rounded-2xl px-4 py-3 text-lg font-semibold text-pb-ink hover:bg-pb-paper"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
+              <ul className="flex flex-col gap-1">
+                {NAV_LINKS.map((link) => {
+                  const isActive = activeSection === link.href.slice(1);
+                  return (
+                    <li key={link.href}>
+                      <a
+                        href={link.href}
+                        onClick={(e) => handleNavClick(e, link.href)}
+                        aria-current={isActive ? "location" : undefined}
+                        className={`flex items-center justify-between rounded-2xl px-4 py-3 text-lg font-semibold transition-colors ${
+                          isActive
+                            ? "bg-pb-ink text-pb-paper"
+                            : "text-pb-ink hover:bg-pb-paper"
+                        }`}
+                      >
+                        <span>{link.label}</span>
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="size-2 rounded-full bg-pb-zest"
+                          />
+                        )}
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <PillButton
@@ -908,10 +1024,10 @@ export function LandingPage({
               Show your craft, list it with voice-first AI Studio, and connect directly with verified buyers — all in your own language.
             </p>
             <div data-hero-fade className="flex flex-wrap items-center justify-center gap-3">
-              <PillButton variant="zest" onClick={() => onNavigate("/seller/dashboard")}>
+              <PillButton variant="zest" onClick={() => onNavigate("/login?role=seller")}>
                 Start as Artisan
               </PillButton>
-              <PillButton variant="glass" onClick={() => onNavigate("/buyer/explore")}>
+              <PillButton variant="glass" onClick={() => onNavigate("/login?role=buyer")}>
                 Explore Marketplace
               </PillButton>
             </div>

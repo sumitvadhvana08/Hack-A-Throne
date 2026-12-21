@@ -43,9 +43,21 @@ function normalizePath(raw: string): string {
   return clean || "/";
 }
 
+function extractRoleParam(raw: string): "seller" | "buyer" | null {
+  const queryIndex = raw.indexOf("?");
+  if (queryIndex === -1) return null;
+  const search = raw.slice(queryIndex + 1).split("#")[0];
+  const role = new URLSearchParams(search).get("role");
+  if (role === "seller" || role === "buyer") return role;
+  return null;
+}
+
 export default function App() {
   const [pathname, setPathname] = useState<string>(() =>
     normalizePath(window.location.pathname)
+  );
+  const [authRoleParam, setAuthRoleParam] = useState<"seller" | "buyer" | null>(() =>
+    extractRoleParam(window.location.search)
   );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,21 +101,28 @@ export default function App() {
 
   const navigate = useCallback((nextPath: string) => {
     const clean = normalizePath(nextPath);
+    const roleParam = extractRoleParam(nextPath);
     if (clean === "/seller/products/new") {
       setWizardOpen(true);
       setSelectedRole("seller");
       window.localStorage.setItem("kalasetu_role", "seller");
+      setAuthRoleParam(null);
       setPathname("/seller/products");
       window.history.pushState({}, "", "/seller/products");
       return;
     }
-    window.history.pushState({}, "", clean);
+    const url = roleParam ? `${clean}?role=${roleParam}` : clean;
+    window.history.pushState({}, "", url);
+    setAuthRoleParam(roleParam);
     setPathname(clean);
     window.scrollTo({ top: 0, behavior: "auto" });
   }, []);
 
   useEffect(() => {
-    const onPop = () => setPathname(normalizePath(window.location.pathname));
+    const onPop = () => {
+      setPathname(normalizePath(window.location.pathname));
+      setAuthRoleParam(extractRoleParam(window.location.search));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -297,6 +316,9 @@ export default function App() {
       return (
         <AuthViews
           mode={mode}
+          initialRole={authRoleParam}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           language={language}
           onSelectLanguage={setLanguage}
           selectedRole={selectedRole}
@@ -421,7 +443,7 @@ export default function App() {
   return (
     <>
       {renderView()}
-      {!isLandingRoute && (
+      {!isLandingRoute && pathname !== "/login" && pathname !== "/register" && (
         <div className="fixed bottom-5 right-5 z-50">
           <ThemeToggle
             theme={theme}
