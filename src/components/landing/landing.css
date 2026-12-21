@@ -1,0 +1,211 @@
+/* Scoped strictly to the Landing Page (.landing-root).
+ * Fixes dark mode typography, contrast, and color-inversion issues without
+ * altering light mode, global styles, images, animations, or other pages.
+ */
+
+/* Dark mode semantic palette scoped to the landing page */
+:root.dark .landing-root {
+  --pb-ink: #f5f5f5;
+  --pb-ink-soft: #d4d4d8;
+  --pb-ink-muted: #a1a1aa;
+  --pb-ice: #0b0d12;
+  --pb-mist: #181c25;
+  --pb-paper: #11141b;
+  --pb-zest: #c6f03a;
+  --pb-tangerine: #ff8642;
+  --pb-blush: #ff9fd0;
+  --pb-border: rgb(255 255 255 / 0.11);
+  --pb-glass-bg: rgb(17 20 27 / 0.8);
+  --pb-glass-border: rgb(255 255 255 / 0.14);
+}
+
+/* Navbar active pill & mobile menu trigger */
+.landing-nav-active {
+  background-color: var(--pb-ink);
+  color: var(--pb-paper);
+  box-shadow: 0 1px 2px rgb(12 26 61 / 0.08);
+}
+
+:root.dark .landing-nav-active {
+  background-color: #202633;
+  color: #f5f5f5;
+  border: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.landing-mobile-trigger {
+  background-color: var(--pb-ink);
+  color: var(--pb-paper);
+}
+
+:root.dark .landing-mobile-trigger {
+  background-color: #202633;
+  color: #f5f5f5;
+  border: 1px solid rgb(255 255 255 / 0.14);
+}
+
+/* Hero "ink" icon tile — prevents lime-on-white unreadable icon in dark mode */
+.landing-hero-tile-ink {
+  background-color: var(--pb-ink);
+  color: var(--pb-zest);
+}
+
+:root.dark .landing-hero-tile-ink {
+  background-color: #181c25;
+  color: #c6f03a;
+  border: 1px solid rgb(198 240 58 / 0.28);
+}
+
+/* Readable glass pills/badges over photography */
+:root.dark .landing-chip-glass {
+  background: rgb(15 19 27 / 0.86);
+  color: #f5f5f5;
+  border: 1px solid rgb(255 255 255 / 0.18);
+}
+
+/* Stronger overlay scrim for crisp white text over light product photography */
+:root.dark .landing-scrim-strong {
+  background: linear-gradient(
+    to top,
+    rgb(9 13 24 / 0.92) 0%,
+    rgb(9 13 24 / 0.5) 45%,
+    rgb(9 13 24 / 0) 100%
+  );
+}
+
+:root.dark .landing-scrim-soft {
+  background: linear-gradient(
+    to top,
+    rgb(9 13 24 / 0.72) 0%,
+    rgb(9 13 24 / 0) 100%
+  );
+}
+
+/* Showcase frosted center card — higher opacity in dark mode for readable text */
+:root.dark .landing-showcase-panel {
+  background: rgb(15 19 27 / 0.86);
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+/* Fix critical dark-mode bug where global `.dark .bg-white` turned badge dark behind dark text */
+.landing-archive-badge {
+  background-color: #ffffff;
+  color: #0c1a3d;
+}
+
+:root.dark .landing-archive-badge {
+  background-color: #f5f5f5;
+  color: #0c1a3d;
+}
+
+/* Popular membership card — prevents blinding white inversion in dark mode */
+.landing-plan-popular {
+  background-color: var(--pb-ink);
+  color: var(--pb-paper);
+  border-color: var(--pb-border);
+}
+
+:root.dark .landing-plan-popular {
+  background-color: #1a202e;
+  color: #f5f5f5;
+  border-color: rgb(198 240 58 / 0.35);
+}
+
+.landing-plan-popular-muted {
+  color: rgb(255 255 255 / 0.75);
+}
+
+:root.dark .landing-plan-popular-muted {
+  color: #b4bccb;
+}
+
+.landing-plan-standard-check {
+  background-color: var(--pb-ice);
+  color: var(--pb-ink);
+}
+
+:root.dark .landing-plan-standard-check {
+  background-color: rgb(198 240 58 / 0.16);
+  color: #c6f03a;
+}
+
+/* Bottom dark marquee band — prevents white inversion in dark mode */
+.landing-marquee-dark {
+  background-color: var(--pb-ink);
+  color: var(--pb-paper);
+}
+
+:root.dark .landing-marquee-dark {
+  background-color: #151923;
+  color: #f5f5f5;
+  border-block: 1px solid rgb(255 255 255 / 0.1);
+}
+
+/* Masterpiece horizontal gallery — stays deep dark in dark mode instead of inverting white */
+.landing-gallery-dark {
+  background-color: var(--pb-ink);
+  color: var(--pb-paper);
+  --ghost-color: var(--pb-paper);
+}
+
+:root.dark .landing-gallery-dark {
+  background-color: #090c12;
+  color: #f5f5f5;
+  --ghost-color: #f5f5f5;
+  border-block: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.landing-gallery-muted {
+  color: rgb(255 255 255 / 0.7);
+}
+
+:root.dark .landing-gallery-muted {
+  color: #a1a1aa;
+}
+
+.landing-gallery-card {
+  background-color: var(--pb-paper);
+  color: var(--pb-ink);
+}
+
+:root.dark .landing-gallery-card {
+  background-color: #141822;
+  color: #f5f5f5;
+  border: 1px solid rgb(255 255 255 / 0.11);
+}
+
+.landing-gallery-card-sub {
+  color: var(--pb-ink-muted);
+}
+
+:root.dark .landing-gallery-card-sub {
+  color: #a1a1aa;
+}
+
+.landing-gallery-index {
+  background-color: var(--pb-mist);
+  color: var(--pb-ink);
+}
+
+:root.dark .landing-gallery-index {
+  background-color: #1f2635;
+  color: #c6f03a;
+}
+
+/* Ensure PillButton hover states retain strong contrast in dark mode */
+:root.dark .landing-root .group.bg-pb-zest:hover,
+:root.dark .landing-root .group.bg-pb-tangerine:hover {
+  color: #0c1a3d;
+}
+
+:root.dark .landing-root .group.bg-pb-zest .bg-pb-ink,
+:root.dark .landing-root .group.bg-pb-tangerine .bg-pb-ink {
+  background-color: #f5f5f5;
+}
+
+:root.dark .landing-root .group.pallet-glass:hover {
+  color: #f5f5f5;
+}
+
+:root.dark .landing-root .group.bg-pb-ink:hover {
+  color: #11141b;
+}

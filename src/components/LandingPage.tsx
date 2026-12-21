@@ -28,6 +28,7 @@ import {
   type TileColor,
   type TileIcon,
 } from "./landing/landingData.ts";
+import "./landing/landing.css";
 
 interface LandingPageProps {
   onNavigate: (path: string) => void;
@@ -42,7 +43,7 @@ const TILE_COLOR_CLS: Record<TileColor, string> = {
   tangerine: "bg-pb-tangerine text-[#0c1a3d]",
   blush: "bg-pb-blush text-[#0c1a3d]",
   ice: "bg-pb-ice text-pb-ink",
-  ink: "bg-pb-ink text-pb-zest",
+  ink: "landing-hero-tile-ink",
 };
 
 const TILE_ICONS: Record<TileIcon, typeof Palette> = {
@@ -798,7 +799,7 @@ export function LandingPage({
   ];
 
   return (
-    <div className="pallet-bg min-h-screen text-pb-ink">
+    <div className="pallet-bg landing-root min-h-screen text-pb-ink">
       <a
         href="#main"
         className="sr-only z-[60] rounded-full bg-pb-ink px-4 py-2 text-pb-paper focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -836,7 +837,7 @@ export function LandingPage({
                       aria-current={isActive ? "location" : undefined}
                       className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all duration-200 ${
                         isActive
-                          ? "bg-pb-ink text-pb-paper shadow-sm"
+                          ? "landing-nav-active"
                           : "text-pb-ink-muted hover:bg-pb-paper hover:text-pb-ink"
                       }`}
                     >
@@ -877,7 +878,7 @@ export function LandingPage({
                 aria-controls="mobile-menu"
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 onClick={() => setMenuOpen((o) => !o)}
-                className="grid size-10 place-items-center rounded-full bg-pb-ink text-pb-paper md:hidden cursor-pointer"
+                className="landing-mobile-trigger grid size-10 place-items-center rounded-full md:hidden cursor-pointer"
               >
                 {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
@@ -912,7 +913,7 @@ export function LandingPage({
                         aria-current={isActive ? "location" : undefined}
                         className={`flex items-center justify-between rounded-2xl px-4 py-3 text-lg font-semibold transition-colors ${
                           isActive
-                            ? "bg-pb-ink text-pb-paper"
+                            ? "landing-nav-active"
                             : "text-pb-ink hover:bg-pb-paper"
                         }`}
                       >
@@ -1004,7 +1005,7 @@ export function LandingPage({
           <div data-hero-content className="relative z-10 flex max-w-5xl flex-col items-center gap-7 text-center">
             <p
               data-hero-fade
-              className="pallet-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-card"
+              className="pallet-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-pb-ink shadow-card"
             >
               <span aria-hidden="true" className="size-2 rounded-full bg-pb-blush" />
               Voice-first marketplace for Indian artisans
@@ -1062,7 +1063,7 @@ export function LandingPage({
                     </span>
                   </div>
                   <div className="flex flex-col gap-2 px-2 pb-3">
-                    <h3 className="text-xl font-bold tracking-tight">{card.title}</h3>
+                    <h3 className="text-xl font-bold tracking-tight text-pb-ink">{card.title}</h3>
                     <p className="text-sm leading-relaxed text-pb-ink-muted">{card.text}</p>
                   </div>
                 </article>
@@ -1103,10 +1104,10 @@ export function LandingPage({
                     alt={`${art.title} by ${art.artist}`}
                     className="size-full object-cover"
                   />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0c1a3d]/85 via-[#0c1a3d]/35 to-transparent p-4 text-white">
-                    <p className="text-xs font-medium text-white/75">{art.artist}</p>
+                  <div className="landing-scrim-strong absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0c1a3d]/85 via-[#0c1a3d]/35 to-transparent p-4 text-white">
+                    <p className="text-xs font-medium text-white/85">{art.artist}</p>
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate font-semibold">{art.title}</p>
+                      <p className="truncate font-semibold text-white">{art.title}</p>
                       <span className="text-sm font-bold text-pb-zest">{art.price}</span>
                     </div>
                   </div>
@@ -1126,7 +1127,7 @@ export function LandingPage({
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#0c1a3d]/90 via-[#0c1a3d]/25 to-transparent"
+                className="landing-scrim-strong absolute inset-0 bg-gradient-to-t from-[#0c1a3d]/90 via-[#0c1a3d]/25 to-transparent"
               />
               <div
                 data-feature-info
@@ -1136,8 +1137,8 @@ export function LandingPage({
                   <span className="w-fit rounded-full bg-pb-zest px-3 py-1 text-xs font-semibold text-[#0c1a3d]">
                     Featured cluster drop · {featured.price}
                   </span>
-                  <h3 className="display-pb text-[clamp(2rem,4.5vw,3.75rem)]">{featured.title}</h3>
-                  <p className="text-sm text-white/80">
+                  <h3 className="display-pb text-[clamp(2rem,4.5vw,3.75rem)] text-white">{featured.title}</h3>
+                  <p className="text-sm text-white/85">
                     {featured.artist} — {featured.medium}
                   </p>
                 </div>
@@ -1177,10 +1178,10 @@ export function LandingPage({
                   key={plan.name}
                   data-plan
                   style={{ rotate: `${plan.tilt}deg` }}
-                  className={`relative flex flex-col gap-6 rounded-[2.75rem] p-7 text-left shadow-float will-change-transform max-lg:!rotate-0 md:p-9 border border-pb-border ${
+                  className={`relative flex flex-col gap-6 rounded-[2.75rem] p-7 text-left shadow-float will-change-transform max-lg:!rotate-0 md:p-9 border ${
                     plan.popular
-                      ? "z-10 bg-pb-ink text-pb-paper lg:-translate-y-6"
-                      : "bg-pb-paper text-pb-ink"
+                      ? "landing-plan-popular z-10 lg:-translate-y-6"
+                      : "border-pb-border bg-pb-paper text-pb-ink"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -1195,7 +1196,7 @@ export function LandingPage({
                     <span className="display-pb text-5xl md:text-6xl">{plan.price}</span>
                     <span
                       className={`pb-1.5 text-sm ${
-                        plan.popular ? "text-pb-paper/70" : "text-pb-ink-muted"
+                        plan.popular ? "landing-plan-popular-muted" : "text-pb-ink-muted"
                       }`}
                     >
                       {plan.unit}
@@ -1203,7 +1204,7 @@ export function LandingPage({
                   </p>
                   <p
                     className={`text-sm leading-relaxed ${
-                      plan.popular ? "text-pb-paper/75" : "text-pb-ink-muted"
+                      plan.popular ? "landing-plan-popular-muted" : "text-pb-ink-muted"
                     }`}
                   >
                     {plan.blurb}
@@ -1216,7 +1217,7 @@ export function LandingPage({
                           className={`grid size-6 shrink-0 place-items-center rounded-full ${
                             plan.popular
                               ? "bg-pb-zest text-[#0c1a3d]"
-                              : "bg-pb-ice text-pb-ink"
+                              : "landing-plan-standard-check"
                           }`}
                         >
                           <Check className="size-3.5" strokeWidth={3} />
@@ -1259,7 +1260,7 @@ export function LandingPage({
             </div>
           </div>
 
-          <div className="flex overflow-hidden py-4 md:py-6 rotate-1 bg-pb-ink text-pb-paper">
+          <div className="landing-marquee-dark flex overflow-hidden py-4 md:py-6 rotate-1">
             <div data-track="b" className="flex w-max will-change-transform">
               {[false, true].map((hidden, idx) => (
                 <ul
@@ -1291,7 +1292,7 @@ export function LandingPage({
               </div>
               <div
                 aria-hidden="true"
-                className="absolute inset-0 -z-10 bg-gradient-to-t from-[#0c1a3d]/90 via-[#0c1a3d]/30 to-transparent"
+                className="landing-scrim-strong absolute inset-0 -z-10 bg-gradient-to-t from-[#0c1a3d]/90 via-[#0c1a3d]/30 to-transparent"
               />
               <ul className="absolute left-6 top-6 flex flex-wrap gap-2 md:left-10 md:top-10">
                 {["Handloom", "Pottery & Brass", "2.4k artisans online"].map((chip, i) => (
@@ -1301,15 +1302,15 @@ export function LandingPage({
                     className={
                       i === 2
                         ? "rounded-full bg-pb-zest px-4 py-2 text-sm font-semibold text-[#0c1a3d]"
-                        : "pallet-glass rounded-full px-4 py-2 text-sm font-semibold text-pb-ink"
+                        : "pallet-glass landing-chip-glass rounded-full px-4 py-2 text-sm font-semibold text-pb-ink"
                     }
                   >
                     {chip}
                   </li>
                 ))}
               </ul>
-              <h3 className="display-pb text-[clamp(2.25rem,4.5vw,4rem)]">Meet verified clusters</h3>
-              <p className="mt-3 max-w-sm leading-relaxed text-white/85">
+              <h3 className="display-pb text-[clamp(2.25rem,4.5vw,4rem)] text-white">Meet verified clusters</h3>
+              <p className="mt-3 max-w-sm leading-relaxed text-white/90">
                 Direct sourcing circles, regional language voice support, and verified craft provenance across 40+ Indian clusters.
               </p>
             </article>
@@ -1319,7 +1320,7 @@ export function LandingPage({
               className="flex min-h-[520px] flex-col justify-between gap-8 rounded-[2.75rem] bg-pb-tangerine p-6 text-[#0c1a3d] shadow-float md:min-h-[620px] md:p-10"
             >
               <div className="flex items-start justify-between gap-4">
-                <span className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-[#0c1a3d]">
+                <span className="landing-archive-badge rounded-full px-4 py-2 text-sm font-semibold">
                   1,284 new crafts this week
                 </span>
                 <button
@@ -1339,8 +1340,8 @@ export function LandingPage({
                 ))}
               </ul>
               <div>
-                <h3 className="display-pb text-[clamp(2.25rem,4.5vw,4rem)]">Archive of living crafts</h3>
-                <p className="mt-3 max-w-sm leading-relaxed text-[#0c1a3d]/80">
+                <h3 className="display-pb text-[clamp(2.25rem,4.5vw,4rem)] text-[#0c1a3d]">Archive of living crafts</h3>
+                <p className="mt-3 max-w-sm leading-relaxed text-[#0c1a3d]/85">
                   Thousands of authentic handmade pieces searchable by craft form, cluster, MOQ, and fair price.
                 </p>
               </div>
@@ -1352,7 +1353,7 @@ export function LandingPage({
         <section
           ref={mpRef}
           aria-labelledby="mp-title"
-          className="relative flex min-h-[100svh] flex-col justify-center gap-12 overflow-hidden bg-pb-ink py-24 text-pb-paper [--ghost-color:var(--pb-paper)]"
+          className="landing-gallery-dark relative flex min-h-[100svh] flex-col justify-center gap-12 overflow-hidden py-24"
         >
           <div className="mx-auto flex w-full max-w-7xl flex-col justify-between gap-5 px-5 md:px-10 lg:flex-row lg:items-end">
             <SplitHeadline
@@ -1360,7 +1361,7 @@ export function LandingPage({
               lines={["A place to display", "your masterpiece"]}
               className="text-[clamp(2.5rem,6vw,5.5rem)]"
             />
-            <p className="max-w-xs text-pretty leading-relaxed text-pb-paper/70 lg:pb-3">
+            <p className="landing-gallery-muted max-w-xs text-pretty leading-relaxed lg:pb-3">
               Curate your artisan catalog like an exhibition. Each craft gets AI studio lighting and fair pricing.
             </p>
           </div>
@@ -1374,7 +1375,7 @@ export function LandingPage({
                 key={`${card.title}-${i}`}
                 data-mp-card
                 onClick={() => onNavigate("/buyer/explore")}
-                className="flex w-full flex-col gap-4 rounded-[1.75rem] bg-pb-paper p-3 text-pb-ink shadow-float will-change-transform lg:w-[min(30rem,38vw)] cursor-pointer"
+                className="landing-gallery-card flex w-full flex-col gap-4 rounded-[1.75rem] p-3 shadow-float will-change-transform lg:w-[min(30rem,38vw)] cursor-pointer"
               >
                 <div className="relative aspect-[4/3] overflow-hidden rounded-[1.25rem]">
                   <img src={card.src} alt={`${card.title} by ${card.artist}`} className="size-full object-cover" />
@@ -1382,9 +1383,9 @@ export function LandingPage({
                 <div className="flex items-center justify-between gap-3 px-2 pb-2">
                   <div>
                     <h3 className="text-lg font-bold tracking-tight">{card.title}</h3>
-                    <p className="text-sm text-pb-ink-muted">{card.artist}</p>
+                    <p className="landing-gallery-card-sub text-sm">{card.artist}</p>
                   </div>
-                  <span className="rounded-full bg-pb-mist px-3 py-1 text-xs font-semibold text-pb-ink">
+                  <span className="landing-gallery-index rounded-full px-3 py-1 text-xs font-semibold">
                     0{i + 1}
                   </span>
                 </div>
@@ -1416,7 +1417,7 @@ export function LandingPage({
             ))}
           </ul>
 
-          <div className="pallet-glass relative z-10 flex max-w-3xl flex-col items-center gap-6 rounded-[2.75rem] px-6 py-10 text-center shadow-float md:px-12 md:py-14">
+          <div className="pallet-glass landing-showcase-panel relative z-10 flex max-w-3xl flex-col items-center gap-6 rounded-[2.75rem] px-6 py-10 text-center shadow-float md:px-12 md:py-14">
             <SplitHeadline
               id="showcase-title"
               lines={["Showcase, Sell &", "acquire crafts in our", "marketplace"]}
@@ -1438,7 +1439,8 @@ export function LandingPage({
               <div data-gw-img className="absolute inset-0 will-change-transform">
                 <img src={CRAFT_IMAGES.pottery} alt="Jaipur Blue Pottery craftsperson" className="size-full object-cover" />
               </div>
-              <span className="pallet-glass absolute bottom-5 left-5 rounded-full px-4 py-2 text-sm font-semibold text-pb-ink">
+              <div aria-hidden="true" className="landing-scrim-soft absolute inset-x-0 bottom-0 h-28" />
+              <span className="pallet-glass landing-chip-glass absolute bottom-5 left-5 rounded-full px-4 py-2 text-sm font-semibold text-pb-ink">
                 Ramesh Kumhar · master potter, Jaipur
               </span>
             </div>
