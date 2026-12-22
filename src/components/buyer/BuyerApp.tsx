@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
+  Bell,
   Bookmark,
   Building2,
   Check,
-  FileText,
-  Home,
+  Heart,
   Languages,
   Loader2,
   MapPin,
@@ -14,8 +15,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  ShoppingBag,
-  Sparkles,
   Store,
   User,
   X,
@@ -32,14 +31,33 @@ import type {
   LanguageCode,
   MarketplaceOrder,
   Product,
+  UserRole,
 } from "../../types/index.ts";
 import { ImageWithFallback } from "../ImageWithFallback.tsx";
 import { PillButton } from "../landing/PalletUI.tsx";
 import { BrandMark } from "../ui/BrandMark.tsx";
 import { EmptyState, StatusLabel } from "../ui/SharedUI.tsx";
+import { ThemeToggle, type ThemeMode } from "../ui/ThemeToggle.tsx";
+import {
+  BUYER_CATEGORY_LIST,
+  DEMO_SUPPLEMENT_PRODUCTS,
+  getCategoryBySlug,
+  productMatchesCategory,
+  productMatchesSubcategory,
+  resolveCategorySlug,
+  type CatalogProduct,
+} from "./buyerData.ts";
+import { BuyerFooter } from "./BuyerFooter.tsx";
+import { CategoryDrawer } from "./CategoryDrawer.tsx";
+import { CategoriesGridPage, CategorySection } from "./CategorySection.tsx";
+import { ProfileDropdown } from "./ProfileDropdown.tsx";
+import { PromotionalCarousel } from "./PromotionalCarousel.tsx";
+import { SecondaryNavbar } from "./SecondaryNavbar.tsx";
 
 export type BuyerRoute =
   | "dashboard"
+  | "categories"
+  | "category"
   | "explore"
   | "product-detail"
   | "artisans"
@@ -47,12 +65,18 @@ export type BuyerRoute =
   | "orders"
   | "messages"
   | "saved"
-  | "profile";
+  | "profile"
+  | "settings";
 
 interface BuyerAppProps {
   route: BuyerRoute;
   selectedProductId?: string;
+  selectedCategorySlug?: string;
   onNavigate: (path: string) => void;
+  selectedRole: UserRole;
+  onLogout: () => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   buyerProfile: BuyerProfile;
   onBuyerProfileUpdated: (profile: BuyerProfile) => void;
   artisans: Artisan[];
@@ -71,15 +95,6 @@ interface BuyerAppProps {
   onMessageSent: (msg: ChatMessage) => void;
 }
 
-const BUYER_CATEGORIES: Array<{ id: CraftCategory | "all"; label: string }> = [
-  { id: "all", label: "All Crafts" },
-  { id: "textile", label: "Textiles" },
-  { id: "pottery", label: "Pottery" },
-  { id: "metalwork", label: "Metalwork" },
-  { id: "wood", label: "Woodcraft" },
-  { id: "jewelry", label: "Jewelry" },
-];
-
 const ORDER_STEPS: MarketplaceOrder["status"][] = [
   "confirmed",
   "in_production",
@@ -87,11 +102,18 @@ const ORDER_STEPS: MarketplaceOrder["status"][] = [
   "completed",
 ];
 
+type SortOption = "featured" | "price_asc" | "price_desc" | "newest" | "moq_asc";
+
 export function BuyerApp(props: BuyerAppProps) {
   const {
     route,
     selectedProductId,
+    selectedCategorySlug,
     onNavigate,
+    selectedRole,
+    onLogout,
+    theme,
+    onToggleTheme,
     buyerProfile,
     onBuyerProfileUpdated,
     artisans,
@@ -111,34 +133,57 @@ export function BuyerApp(props: BuyerAppProps) {
   } = props;
 
   const t = TRANSLATIONS[language];
-  const publishedProducts = useMemo(
-    () => products.filter((p) => p.published),
-    [products]
-  );
 
-  // Explore & AI search state
+  // Combine live backend published products with supplementary demo items so all 10 categories are populated
+  const allCatalogProducts = useMemo<CatalogProduct[]>(() => {
+    const livePublished: CatalogProduct[] = products
+      .filter((p) => p.published)
+      .map((p) => ({
+        ...p,
+        categorySlug: resolveCategorySlug(p),
+        subcategory: "",
+        isFeatured: true,
+      }));
+    const existingIds = new Set(livePublished.map((p) => p.id));
+    const supplements = DEMO_SUPPLEMENT_PRODUCTS.filter((p) => !existingIds.has(p.id));
+    return [...livePublished, ...supplements];
+  }, [products]);
+
+  // Drawer & UI state
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Search & filters state
   const [searchQuery, setSearchQuery] = useState("");
   const [aiSearching, setAiSearching] = useState(false);
   const [aiResult, setAiResult] = useState<BuyerSearchResult | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState<CraftCategory | "all">("all");
+  const [activeSubcategory, setActiveSubcategory] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [stateFilter, setStateFilter] = useState<string>("all");
+  const [artisanFilter, setArtisanFilter] = useState<string>("all");
   const [maxPrice, setMaxPrice] = useState<number>(25000);
-  const [sortBy, setSortBy] = useState<"featured" | "price_asc" | "price_desc" | "moq_asc">("featured");
+  const [maxMoq, setMaxMoq] = useState<number>(100);
+  const [onlyInStock, setOnlyInStock] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>("featured");
 
-  // Supplier filter
+  // Local saved IDs for supplementary demo items (backend only tracks seeded IDs)
+  const [localSavedDemoIds, setLocalSavedDemoIds] = useState<string[]>([]);
+
+  // Supplier directory filters
   const [artisanStateFilter, setArtisanStateFilter] = useState("all");
   const [artisanCraftFilter, setArtisanCraftFilter] = useState<CraftCategory | "all">("all");
 
   // Quote modal state
-  const [quoteProduct, setQuoteProduct] = useState<Product | null>(null);
+  const [quoteProduct, setQuoteProduct] = useState<CatalogProduct | null>(null);
   const [quoteQty, setQuoteQty] = useState(25);
   const [quotePrice, setQuotePrice] = useState(1200);
   const [quoteLocation, setQuoteLocation] = useState(buyerProfile.location || "Mumbai, Maharashtra");
   const [quoteDate, setQuoteDate] = useState("2027-01-25");
   const [quoteMsg, setQuoteMsg] = useState("");
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
 
-  // Quotation response modal / filter
+  // Quotations filter
   const [quoteTab, setQuoteTab] = useState<"all" | BuyerInquiry["status"]>("all");
   const [busyInquiryId, setBusyInquiryId] = useState<string | null>(null);
 
@@ -151,16 +196,68 @@ export function BuyerApp(props: BuyerAppProps) {
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const [translatingId, setTranslatingId] = useState<string | null>(null);
 
-  // Profile form state
+  // Profile / Org Profile tab & fields
+  const [profileTab, setProfileTab] = useState<"user" | "org">("org");
   const [profileDraft, setProfileDraft] = useState<BuyerProfile>(buyerProfile);
+  const [userEmail, setUserEmail] = useState("ananya@bazaarcollective.in");
+  const [userPhone, setUserPhone] = useState("+91 98201 44510");
+  const [gstin, setGstin] = useState("27AABCB1234F1Z5");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Feedback banner
+  // Settings toggles
+  const [notifQuotes, setNotifQuotes] = useState(true);
+  const [notifOrders, setNotifOrders] = useState(true);
+  const [notifDrops, setNotifDrops] = useState(false);
+
+  // Feedback toast/banner
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    setProfileDraft(buyerProfile);
+  }, [buyerProfile]);
+
+  // Reset subcategory when route category changes
+  useEffect(() => {
+    if (route !== "category") {
+      setActiveSubcategory("all");
+    }
+  }, [route, selectedCategorySlug]);
 
   function showNotice(kind: "ok" | "err", text: string) {
     setBanner({ kind, text });
     window.setTimeout(() => setBanner(null), 4200);
+  }
+
+  function isProductSaved(product: CatalogProduct): boolean {
+    return product.isDemoSupplement
+      ? localSavedDemoIds.includes(product.id)
+      : savedProductIds.includes(product.id);
+  }
+
+  async function handleToggleSave(product: CatalogProduct) {
+    if (product.isDemoSupplement) {
+      setLocalSavedDemoIds((prev) => {
+        const exists = prev.includes(product.id);
+        showNotice("ok", exists ? "Removed from Saved Products." : "Saved to your shortlist.");
+        return exists ? prev.filter((id) => id !== product.id) : [...prev, product.id];
+      });
+      return;
+    }
+    try {
+      const already = savedProductIds.includes(product.id);
+      await onToggleSavedProduct(product.id);
+      showNotice("ok", already ? "Removed from Saved Products." : "Saved to your shortlist.");
+    } catch {
+      showNotice("err", "Could not update saved products right now.");
+    }
+  }
+
+  function handleSelectCategory(slug: string, subcategory?: string) {
+    setAiResult(null);
+    setAiError(null);
+    setActiveSubcategory(subcategory || "all");
+    setCategoryFilter(slug);
+    onNavigate(`/buyer/category/${slug}`);
   }
 
   async function handleAISearch(e?: React.FormEvent) {
@@ -175,34 +272,80 @@ export function BuyerApp(props: BuyerAppProps) {
     try {
       const { result } = await api.buyerAISearch(q);
       setAiResult(result);
-      if (result.suggestedCategory && result.suggestedCategory !== "all") {
-        setCategoryFilter(result.suggestedCategory);
-      }
-      if (result.suggestedMaxPrice) {
-        setMaxPrice(Math.max(500, result.suggestedMaxPrice));
-      }
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : "AI search failed.");
+      // Fall back gracefully to local filtering
+      setAiResult(null);
+      setAiError(err instanceof Error ? err.message : "Search failed.");
     } finally {
       setAiSearching(false);
     }
   }
 
-  function openQuoteModal(p: Product) {
+  function openQuoteModal(p: CatalogProduct) {
     setQuoteProduct(p);
-    setQuoteQty(Math.max(p.moq, 10));
+    setQuoteError(null);
+    setQuoteQty(Math.max(p.moq, 1));
     setQuotePrice(Math.round(p.price * 0.94));
     setQuoteLocation(buyerProfile.location || "Mumbai, Maharashtra");
     setQuoteMsg(
-      `We are interested in sourcing ${Math.max(p.moq, 10)} units of ${p.titleEn} for ${buyerProfile.businessName}. Please confirm lead time and export-safe packaging.`
+      `We are interested in sourcing ${Math.max(p.moq, 1)} units of ${p.titleEn} for ${buyerProfile.businessName}. Please confirm lead time and bulk packaging.`
     );
   }
 
   async function submitQuote(e: React.FormEvent) {
     e.preventDefault();
     if (!quoteProduct) return;
+
+    if (quoteQty < quoteProduct.moq) {
+      setQuoteError(`Minimum order quantity for this item is ${quoteProduct.moq} units.`);
+      return;
+    }
+
+    setQuoteError(null);
     setQuoteSubmitting(true);
     try {
+      if (quoteProduct.isDemoSupplement) {
+        const now = new Date().toISOString();
+        const localInquiry: BuyerInquiry = {
+          id: `inq-demo-${Date.now()}`,
+          productId: quoteProduct.id,
+          productTitle: quoteProduct.titleEn,
+          productImage: quoteProduct.imageUrl,
+          artisanId: quoteProduct.artisanId,
+          artisanName: quoteProduct.artisanName,
+          buyerName: buyerProfile.contactPerson,
+          organization: buyerProfile.businessName,
+          buyerType:
+            buyerProfile.businessType === "exporter"
+              ? "exporter"
+              : buyerProfile.businessType === "institutional"
+                ? "government_gem"
+                : "b2b_retailer",
+          quantity: quoteQty,
+          offeredPricePerUnit: quotePrice,
+          deliveryLocation: quoteLocation,
+          requiredByDate: quoteDate,
+          message: quoteMsg.trim() || `Bulk enquiry for ${quoteProduct.titleEn}`,
+          status: "new",
+          history: [
+            {
+              at: now,
+              actor: "buyer",
+              action: "submitted quotation request",
+              pricePerUnit: quotePrice,
+              note: `Qty ${quoteQty} units (demo catalog item)`,
+            },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        };
+        onInquiryCreated(localInquiry);
+        setQuoteProduct(null);
+        showNotice("ok", `Quotation request recorded for ${quoteProduct.artisanName}.`);
+        onNavigate("/buyer/quotations");
+        return;
+      }
+
       const { inquiry } = await api.createInquiry({
         productId: quoteProduct.id,
         buyerName: buyerProfile.contactPerson,
@@ -224,7 +367,7 @@ export function BuyerApp(props: BuyerAppProps) {
       showNotice("ok", `Quotation request sent to ${quoteProduct.artisanName}.`);
       onNavigate("/buyer/quotations");
     } catch (err) {
-      showNotice("err", err instanceof Error ? err.message : "Could not send enquiry.");
+      setQuoteError(err instanceof Error ? err.message : "Could not send enquiry.");
     } finally {
       setQuoteSubmitting(false);
     }
@@ -307,27 +450,93 @@ export function BuyerApp(props: BuyerAppProps) {
     }
   }
 
+  function sortProducts(list: CatalogProduct[]): CatalogProduct[] {
+    if (sortBy === "price_asc") return [...list].sort((a, b) => a.price - b.price);
+    if (sortBy === "price_desc") return [...list].sort((a, b) => b.price - a.price);
+    if (sortBy === "moq_asc") return [...list].sort((a, b) => a.moq - b.moq);
+    if (sortBy === "newest") {
+      return [...list].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+    }
+    return list;
+  }
+
+  // Counts per category slug for CategorySection & CategoriesGridPage
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const cat of BUYER_CATEGORY_LIST) {
+      counts[cat.slug] = allCatalogProducts.filter((p) =>
+        productMatchesCategory(p, cat.slug)
+      ).length;
+    }
+    return counts;
+  }, [allCatalogProducts]);
+
+  // Available product states and artisan names for filters
+  const productStates = useMemo(
+    () => Array.from(new Set(allCatalogProducts.map((p) => p.state))).sort(),
+    [allCatalogProducts]
+  );
+  const productArtisans = useMemo(
+    () => Array.from(new Set(allCatalogProducts.map((p) => p.artisanName))).sort(),
+    [allCatalogProducts]
+  );
+
+  // Featured products on homepage
+  const featuredProducts = useMemo(
+    () => sortProducts(allCatalogProducts).slice(0, 8),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allCatalogProducts, sortBy]
+  );
+
+  // Filtered products for Explore and Category pages
+  const activeCatSlug = route === "category" ? selectedCategorySlug || "all" : categoryFilter;
+  const activeCategoryDef =
+    route === "category" && selectedCategorySlug
+      ? getCategoryBySlug(selectedCategorySlug)
+      : undefined;
+
   const filteredProducts = useMemo(() => {
-    let list = publishedProducts.filter((p) => {
-      if (aiResult && aiResult.matchedProductIds.length > 0) {
+    const list = allCatalogProducts.filter((p) => {
+      if (route === "explore" && aiResult && aiResult.matchedProductIds.length > 0 && !p.isDemoSupplement) {
         if (!aiResult.matchedProductIds.includes(p.id)) return false;
       } else if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const hay = `${p.titleEn} ${p.titleHi} ${p.category} ${p.state} ${p.cluster} ${p.tags.join(" ")} ${p.materials.join(" ")} ${p.artisanName}`.toLowerCase();
+        const hay = `${p.titleEn} ${p.titleHi} ${p.category} ${p.categorySlug} ${p.state} ${p.cluster} ${p.tags.join(" ")} ${p.materials.join(" ")} ${p.artisanName}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (categoryFilter !== "all" && p.category !== categoryFilter) return false;
+
+      if (activeCatSlug !== "all" && !productMatchesCategory(p, activeCatSlug)) return false;
+      if (route === "category" && activeSubcategory !== "all" && !productMatchesSubcategory(p, activeSubcategory)) {
+        return false;
+      }
+      if (stateFilter !== "all" && p.state !== stateFilter) return false;
+      if (artisanFilter !== "all" && p.artisanName !== artisanFilter) return false;
       if (p.price > maxPrice) return false;
+      if (p.moq > maxMoq) return false;
+      if (onlyInStock && !p.inStock) return false;
       return true;
     });
-    if (sortBy === "price_asc") list = [...list].sort((a, b) => a.price - b.price);
-    if (sortBy === "price_desc") list = [...list].sort((a, b) => b.price - a.price);
-    if (sortBy === "moq_asc") list = [...list].sort((a, b) => a.moq - b.moq);
-    return list;
-  }, [publishedProducts, aiResult, searchQuery, categoryFilter, maxPrice, sortBy]);
+    return sortProducts(list);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    allCatalogProducts,
+    route,
+    aiResult,
+    searchQuery,
+    activeCatSlug,
+    activeSubcategory,
+    stateFilter,
+    artisanFilter,
+    maxPrice,
+    maxMoq,
+    onlyInStock,
+    sortBy,
+  ]);
 
   const activeProduct = selectedProductId
-    ? products.find((p) => p.id === selectedProductId) || null
+    ? allCatalogProducts.find((p) => p.id === selectedProductId) || null
     : null;
   const activeProductArtisan = activeProduct
     ? artisans.find((a) => a.id === activeProduct.artisanId) || null
@@ -354,221 +563,108 @@ export function BuyerApp(props: BuyerAppProps) {
   );
 
   const pendingCounterCount = inquiries.filter((i) => i.status === "countered").length;
+  const openQuotesCount = inquiries.filter(
+    (i) => i.status === "new" || i.status === "countered"
+  ).length;
   const activeOrdersCount = orders.filter((o) => o.status !== "completed").length;
-  const savedProducts = publishedProducts.filter((p) => savedProductIds.includes(p.id));
+  const savedProducts = allCatalogProducts.filter((p) => isProductSaved(p));
   const savedArtisans = artisans.filter((a) => savedArtisanIds.includes(a.id));
-
-  const navItems: Array<{ id: BuyerRoute; label: string; path: string; icon: React.ReactNode; badge?: number }> = [
-    { id: "dashboard", label: "Overview", path: "/buyer/dashboard", icon: <Home className="w-4 h-4" /> },
-    { id: "explore", label: "Explore", path: "/buyer/explore", icon: <Search className="w-4 h-4" /> },
-    { id: "artisans", label: "Artisans", path: "/buyer/artisans", icon: <Store className="w-4 h-4" /> },
-    {
-      id: "quotations",
-      label: "Quotations",
-      path: "/buyer/quotations",
-      icon: <FileText className="w-4 h-4" />,
-      badge: pendingCounterCount || undefined,
-    },
-    {
-      id: "orders",
-      label: "Orders",
-      path: "/buyer/orders",
-      icon: <ShoppingBag className="w-4 h-4" />,
-      badge: activeOrdersCount || undefined,
-    },
-    { id: "messages", label: "Messages", path: "/buyer/messages", icon: <MessageSquare className="w-4 h-4" /> },
-    { id: "saved", label: "Saved", path: "/buyer/saved", icon: <Bookmark className="w-4 h-4" /> },
-    { id: "profile", label: "Org Profile", path: "/buyer/profile", icon: <Building2 className="w-4 h-4" /> },
-  ];
 
   const filteredInquiries = inquiries.filter(
     (i) => quoteTab === "all" || i.status === quoteTab
   );
 
+  const resetAllFilters = () => {
+    setSearchQuery("");
+    setAiResult(null);
+    setAiError(null);
+    setCategoryFilter("all");
+    setActiveSubcategory("all");
+    setStateFilter("all");
+    setArtisanFilter("all");
+    setMaxPrice(25000);
+    setMaxMoq(100);
+    setOnlyInStock(false);
+  };
+
   return (
     <div className="pallet-bg min-h-screen text-pb-ink flex flex-col">
-      {/* E-Commerce Top Navbar matching the landing page design */}
-      <header className="sticky top-0 z-30 shadow-float">
-        {/* Primary Bar: Logo | Search Bar | Language + Login + Signup */}
-        <div className="pallet-glass border-x-0 border-t-0 text-pb-ink">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-3 sm:gap-5">
-            {/* Top-left Logo */}
-            <button
-              type="button"
-              onClick={() => onNavigate("/")}
-              className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
-            >
-              <BrandMark className="w-8 h-8" />
-              <div className="text-left leading-tight">
-                <p className="text-base font-bold text-pb-ink tracking-tight">KalaSetu</p>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
-                  Marketplace
-                </p>
-              </div>
-            </button>
-
-            {/* Centered E-Commerce Search Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (route !== "explore") onNavigate("/buyer/explore");
-                handleAISearch();
-              }}
-              className="hidden md:flex flex-1 max-w-2xl items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card focus-within:ring-2 focus-within:ring-pb-zest"
-              role="search"
-            >
-              <div className="relative flex-1 flex items-center">
-                <input
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    if (!e.target.value.trim()) setAiResult(null);
-                  }}
-                  placeholder="Search handmade crafts, textiles, pottery, artisans..."
-                  aria-label="Search marketplace"
-                  className="w-full h-10 pl-5 pr-8 bg-transparent text-sm text-pb-ink placeholder:text-pb-ink-muted focus:outline-none"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setAiResult(null);
-                    }}
-                    aria-label="Clear search"
-                    className="absolute right-2 p-1 text-pb-ink-muted hover:text-pb-ink cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              <button
-                type="submit"
-                disabled={aiSearching}
-                className="h-10 px-5 bg-pb-zest hover:opacity-90 text-[#0c1a3d] text-sm font-bold flex items-center gap-2 cursor-pointer shrink-0 transition-opacity disabled:opacity-70"
-              >
-                {aiSearching ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Search className="w-4 h-4" />
-                )}
-                <span>Search</span>
-              </button>
-            </form>
-
-            {/* Right Controls: Languages (EN / HI / GU), Login, Signup */}
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              <div className="relative hidden sm:flex items-center">
-                <Languages className="w-3.5 h-3.5 text-pb-ink-muted pointer-events-none absolute left-3" />
-                <select
-                  value={language}
-                  onChange={(e) => onSelectLanguage(e.target.value as LanguageCode)}
-                  aria-label="Interface language"
-                  className="h-9 pl-8 pr-3 rounded-full bg-pb-paper hover:bg-pb-mist border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-pb-zest [&>option]:text-pb-ink [&>option]:bg-pb-paper"
-                >
-                  {LANGUAGES.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.nativeLabel}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <PillButton
-                variant="glass"
-                size="sm"
-                className="hidden sm:inline-flex"
-                onClick={() => onNavigate("/login?role=buyer")}
-              >
-                Log in
-              </PillButton>
-
-              <PillButton
-                variant="ink"
-                size="sm"
-                className="hidden sm:inline-flex"
-                onClick={() => onNavigate("/register?role=buyer")}
-              >
-                Sign up
-              </PillButton>
+      {/* 1. PRESERVED TOPMOST NAVBAR */}
+      <header className="sticky top-0 z-30 w-full pallet-glass border-x-0 border-t-0 border-b border-pb-border text-pb-ink">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[61px] flex items-center gap-3 sm:gap-5">
+          {/* Top-left Logo */}
+          <button
+            type="button"
+            onClick={() => onNavigate("/buyer/dashboard")}
+            className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
+          >
+            <BrandMark className="w-8 h-8" />
+            <div className="text-left leading-tight">
+              <p className="text-base font-bold text-pb-ink tracking-tight">KalaSetu</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
+                Marketplace
+              </p>
             </div>
-          </div>
+          </button>
 
-          {/* Mobile Search Bar Row */}
-          <div className="md:hidden px-4 pb-2.5">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (route !== "explore") onNavigate("/buyer/explore");
-                handleAISearch();
-              }}
-              className="flex items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card"
-              role="search"
-            >
+          {/* Centered E-Commerce Search Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (route !== "explore" && route !== "category") onNavigate("/buyer/explore");
+              handleAISearch();
+            }}
+            className="hidden md:flex flex-1 max-w-2xl items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card focus-within:ring-2 focus-within:ring-pb-zest"
+            role="search"
+          >
+            <div className="relative flex-1 flex items-center">
               <input
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   if (!e.target.value.trim()) setAiResult(null);
                 }}
-                placeholder="Search crafts, artisans, pottery..."
+                placeholder="Search handmade crafts, textiles, pottery, artisans..."
                 aria-label="Search marketplace"
-                className="flex-1 h-10 px-4 bg-transparent text-sm text-pb-ink placeholder:text-pb-ink-muted focus:outline-none"
+                className="w-full h-10 pl-5 pr-8 bg-transparent text-sm text-pb-ink placeholder:text-pb-ink-muted focus:outline-none"
               />
-              <button
-                type="submit"
-                disabled={aiSearching}
-                className="h-10 px-4 bg-pb-zest text-[#0c1a3d] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-70"
-              >
-                {aiSearching ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Search className="w-4 h-4" />
-                )}
-                <span>Search</span>
-              </button>
-            </form>
-          </div>
-        </div>
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setAiResult(null);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2 p-1 text-pb-ink-muted hover:text-pb-ink cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={aiSearching}
+              className="h-10 px-5 bg-pb-zest hover:opacity-90 text-[#0c1a3d] text-sm font-bold flex items-center gap-2 cursor-pointer shrink-0 transition-opacity disabled:opacity-70"
+            >
+              {aiSearching ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Search className="w-4 h-4" />
+              )}
+              <span>Search</span>
+            </button>
+          </form>
 
-        {/* Secondary Category / Section Navigation Strip */}
-        <div className="bg-pb-paper border-b border-pb-border">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-11 flex items-center gap-1 overflow-x-auto no-scrollbar">
-            <nav className="flex items-center gap-1" aria-label="Buyer navigation">
-              {navItems.map((item) => {
-                const active =
-                  route === item.id ||
-                  (route === "product-detail" && item.id === "explore");
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onNavigate(item.path)}
-                    className={`relative px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                      active
-                        ? "bg-pb-ink text-pb-paper"
-                        : "text-pb-ink-muted hover:text-pb-ink hover:bg-pb-mist"
-                    }`}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                    {item.badge ? (
-                      <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-pb-zest text-[#0c1a3d] text-[10px] font-bold flex items-center justify-center">
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Mobile Language Selector */}
-            <div className="sm:hidden ml-auto pl-2 shrink-0">
+          {/* Right Controls: 3 Languages + Profile Dropdown (authenticated) OR Login / Signup */}
+          <div className="ml-auto flex items-center gap-2 shrink-0">
+            <div className="relative hidden sm:flex items-center">
+              <Languages className="w-3.5 h-3.5 text-pb-ink-muted pointer-events-none absolute left-3" />
               <select
                 value={language}
                 onChange={(e) => onSelectLanguage(e.target.value as LanguageCode)}
                 aria-label="Interface language"
-                className="h-8 px-2.5 rounded-full bg-pb-mist border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
+                className="h-9 pl-8 pr-3 rounded-full bg-pb-paper hover:bg-pb-mist border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-pb-zest [&>option]:text-pb-ink [&>option]:bg-pb-paper"
               >
                 {LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -577,25 +673,122 @@ export function BuyerApp(props: BuyerAppProps) {
                 ))}
               </select>
             </div>
+
+            {selectedRole === "buyer" ? (
+              <ProfileDropdown
+                buyerProfile={buyerProfile}
+                ordersCount={activeOrdersCount}
+                quotationsCount={openQuotesCount}
+                savedCount={savedProducts.length}
+                onNavigate={onNavigate}
+                onLogout={onLogout}
+              />
+            ) : (
+              <>
+                <PillButton
+                  variant="glass"
+                  size="sm"
+                  className="hidden sm:inline-flex"
+                  onClick={() => onNavigate("/login?role=buyer")}
+                >
+                  Log in
+                </PillButton>
+                <PillButton
+                  variant="ink"
+                  size="sm"
+                  className="hidden sm:inline-flex"
+                  onClick={() => onNavigate("/register?role=buyer")}
+                >
+                  Sign up
+                </PillButton>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/login?role=buyer")}
+                  className="sm:hidden inline-flex h-9 items-center gap-1.5 rounded-full bg-pb-ink px-3.5 text-xs font-semibold text-pb-paper cursor-pointer"
+                >
+                  <User className="size-3.5" />
+                  <span>Log in</span>
+                </button>
+              </>
+            )}
           </div>
+        </div>
+
+        {/* Mobile Search Row */}
+        <div className="md:hidden px-4 pb-2.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (route !== "explore" && route !== "category") onNavigate("/buyer/explore");
+              handleAISearch();
+            }}
+            className="flex items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card"
+            role="search"
+          >
+            <input
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (!e.target.value.trim()) setAiResult(null);
+              }}
+              placeholder="Search crafts, artisans, pottery..."
+              aria-label="Search marketplace"
+              className="flex-1 h-10 px-4 bg-transparent text-sm text-pb-ink placeholder:text-pb-ink-muted focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={aiSearching}
+              className="h-10 px-4 bg-pb-zest text-[#0c1a3d] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-70"
+            >
+              {aiSearching ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Search className="w-4 h-4" />
+              )}
+              <span>Search</span>
+            </button>
+          </form>
         </div>
       </header>
 
-      {/* Feedback Banner */}
+      {/* 2. SECONDARY CATEGORY NAVIGATION BAR */}
+      <SecondaryNavbar
+        activeCategorySlug={route === "category" ? selectedCategorySlug || null : null}
+        isArtisansActive={route === "artisans"}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onSelectCategory={(slug) => handleSelectCategory(slug)}
+        onOpenArtisans={() => onNavigate("/buyer/artisans")}
+      />
+
+      {/* 3. LEFT EXPANDABLE SIDEBAR DRAWER */}
+      <CategoryDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeRoute={route}
+        activeCategorySlug={route === "category" ? selectedCategorySlug || null : null}
+        quotationsCount={openQuotesCount}
+        ordersCount={activeOrdersCount}
+        savedCount={savedProducts.length}
+        onNavigate={onNavigate}
+        onSelectCategory={(slug, sub) => handleSelectCategory(slug, sub)}
+      />
+
+      {/* Toast Notification Banner */}
       {banner && (
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-4">
           <div
-            className={`px-4 py-3 rounded-2xl text-sm font-medium flex items-center justify-between gap-3 ${
+            role="status"
+            className={`px-4 py-3 rounded-2xl text-sm font-medium flex items-center justify-between gap-3 border shadow-card ${
               banner.kind === "ok"
-                ? "bg-emerald-50 border border-emerald-200 text-emerald-900"
-                : "bg-red-50 border border-red-200 text-red-900"
+                ? "bg-pb-zest/25 border-pb-zest/60 text-pb-ink"
+                : "bg-pb-tangerine/15 border-pb-tangerine/40 text-pb-ink"
             }`}
           >
             <span>{banner.text}</span>
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="p-1 cursor-pointer"
+              className="p-1 rounded-full hover:bg-pb-paper/60 cursor-pointer"
               aria-label="Dismiss notification"
             >
               <X className="w-4 h-4" />
@@ -604,122 +797,68 @@ export function BuyerApp(props: BuyerAppProps) {
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-12">
-        {/* 1. BUYER DASHBOARD */}
+      {/* MAIN CONTENT */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
+        {/* ==================== 1. HOMEPAGE ==================== */}
         {route === "dashboard" && (
-          <div className="space-y-8">
-            <section className="hero-radial-glow rounded-[28px] border border-hairline bg-white p-6 sm:p-9 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="max-w-2xl space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-brand">
-                  Direct Cluster Sourcing · Demo Marketplace
-                </p>
-                <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-ink">
-                  Source verified handmade lots for {buyerProfile.businessName}.
-                </h1>
-                <p className="text-sm sm:text-base text-ink-muted">
-                  Describe what you need in plain English—bulk quantities, price ceiling, or craft region—and compare transparent artisan quotes directly.
-                </p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onNavigate("/buyer/explore");
-                    handleAISearch();
-                  }}
-                  className="pt-2 flex flex-col sm:flex-row gap-2.5 max-w-xl"
-                >
-                  <div className="flex-1 relative">
-                    <Sparkles className="w-4 h-4 text-brand absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder='Try "brass lamps under ₹3000" or "handwoven shawls"'
-                      className="w-full h-12 pl-10 pr-4 rounded-2xl bg-bg border border-hairline text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand/25"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="h-12 px-6 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-semibold cursor-pointer shrink-0"
+          <div className="space-y-12 sm:space-y-14">
+            {/* Main Promotional Banner Carousel */}
+            <PromotionalCarousel onNavigate={onNavigate} />
+
+            {/* Shop by Category Horizontal Row */}
+            <CategorySection
+              countsBySlug={categoryCounts}
+              onSelectCategory={(slug) => handleSelectCategory(slug)}
+              onViewAll={() => onNavigate("/buyer/categories")}
+            />
+
+            {/* Featured Products Grid */}
+            <section aria-labelledby="featured-products-heading" className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                  <h2
+                    id="featured-products-heading"
+                    className="text-2xl sm:text-[1.75rem] font-bold tracking-tight text-pb-ink"
                   >
-                    AI Search
-                  </button>
-                </form>
-              </div>
+                    Featured Products
+                  </h2>
+                  <p className="text-sm text-pb-ink-muted mt-1">
+                    Discover unique handcrafted products from Indian artisans.
+                  </p>
+                </div>
 
-              <div className="grid grid-cols-2 gap-3 shrink-0 lg:w-72">
-                <div className="rounded-2xl bg-bg p-4 border border-hairline">
-                  <p className="text-xs text-ink-muted">Open Quotes</p>
-                  <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                    {inquiries.filter((i) => i.status === "new" || i.status === "countered").length}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-bg p-4 border border-hairline">
-                  <p className="text-xs text-ink-muted">Active Orders</p>
-                  <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                    {activeOrdersCount}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-bg p-4 border border-hairline">
-                  <p className="text-xs text-ink-muted">Saved Lots</p>
-                  <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                    {savedProductIds.length}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-bg p-4 border border-hairline">
-                  <p className="text-xs text-ink-muted">Live Catalog</p>
-                  <p className="text-2xl font-bold font-mono tabular-nums mt-1">
-                    {publishedProducts.length}
-                  </p>
-                </div>
-              </div>
-            </section>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    aria-label="Sort featured products"
+                    className="h-9 px-3.5 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
+                  >
+                    <option value="featured">Sort: Featured</option>
+                    <option value="price_asc">Price: Low to High</option>
+                    <option value="price_desc">Price: High to Low</option>
+                    <option value="newest">Recently Added</option>
+                    <option value="moq_asc">Minimum Order Quantity</option>
+                  </select>
 
-            {/* Quick Category Pills */}
-            <section className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <h2 className="text-lg font-bold text-ink">Browse by Craft</h2>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("/buyer/explore")}
-                  className="text-xs font-semibold text-brand hover:underline cursor-pointer"
-                >
-                  View all {publishedProducts.length} listings
-                </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {BUYER_CATEGORIES.map((c) => (
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => {
-                      setCategoryFilter(c.id);
-                      setAiResult(null);
-                      onNavigate("/buyer/explore");
-                    }}
-                    className="soft-card p-4 text-left hover:border-brand/50 transition-all cursor-pointer"
+                    onClick={() => onNavigate("/buyer/explore")}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-pb-ink px-4 py-2 text-xs font-semibold text-pb-paper hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
                   >
-                    <p className="text-sm font-semibold text-ink">{c.label}</p>
-                    <p className="text-xs text-ink-muted mt-1">
-                      {c.id === "all"
-                        ? publishedProducts.length
-                        : publishedProducts.filter((p) => p.category === c.id).length}{" "}
-                      lots
-                    </p>
+                    <span>View All Products</span>
+                    <ArrowRight className="size-3.5" />
                   </button>
-                ))}
+                </div>
               </div>
-            </section>
 
-            {/* Featured Lots */}
-            <section className="space-y-4">
-              <h2 className="text-lg font-bold text-ink">Featured Handmade Lots</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {publishedProducts.slice(0, 6).map((p) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4 gap-5">
+                {featuredProducts.map((p) => (
                   <ProductCard
                     key={p.id}
                     product={p}
-                    saved={savedProductIds.includes(p.id)}
-                    onToggleSave={() => onToggleSavedProduct(p.id)}
+                    saved={isProductSaved(p)}
+                    onToggleSave={() => handleToggleSave(p)}
                     onOpen={() => onNavigate(`/buyer/products/${p.id}`)}
                     onQuote={() => openQuoteModal(p)}
                   />
@@ -727,126 +866,184 @@ export function BuyerApp(props: BuyerAppProps) {
               </div>
             </section>
 
-            {/* Counter-offers needing attention */}
+            {/* Counter-offers notice (compact, only when active) */}
             {pendingCounterCount > 0 && (
-              <section className="soft-card p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-ink">
-                    Counter-offers awaiting your decision ({pendingCounterCount})
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("/buyer/quotations")}
-                    className="text-xs font-semibold text-brand cursor-pointer"
-                  >
-                    Open quotations
-                  </button>
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-5 sm:p-6 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-pb-tangerine">
+                    Action Needed · B2B Quotations
+                  </p>
+                  <h3 className="text-base font-bold text-pb-ink mt-1">
+                    You have {pendingCounterCount} counter-offer{pendingCounterCount > 1 ? "s" : ""} awaiting review
+                  </h3>
                 </div>
-                <div className="divide-y divide-hairline">
-                  {inquiries
-                    .filter((i) => i.status === "countered")
-                    .map((inq) => (
-                      <div
-                        key={inq.id}
-                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-ink truncate">
-                            {inq.productTitle} · {inq.artisanName}
-                          </p>
-                          <p className="text-xs text-ink-muted">
-                            Qty {inq.quantity} · Counter ₹
-                            {(inq.counterPricePerUnit || inq.offeredPricePerUnit).toLocaleString("en-IN")}
-                            /unit
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleBuyerRespond(
-                              inq,
-                              "accepted",
-                              `Accepted counter-offer of ₹${inq.counterPricePerUnit || inq.offeredPricePerUnit}/unit.`
-                            )
-                          }
-                          disabled={busyInquiryId === inq.id}
-                          className="h-9 px-4 rounded-xl bg-success text-white text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-60"
-                        >
-                          Accept & Place Order
-                        </button>
-                      </div>
-                    ))}
-                </div>
+                <PillButton
+                  variant="zest"
+                  size="sm"
+                  onClick={() => onNavigate("/buyer/quotations")}
+                >
+                  Review Quotations
+                </PillButton>
               </section>
             )}
           </div>
         )}
 
-        {/* 2. EXPLORE MARKETPLACE */}
-        {route === "explore" && (
+        {/* ==================== 2. ALL CATEGORIES GRID ==================== */}
+        {route === "categories" && (
+          <CategoriesGridPage
+            countsBySlug={categoryCounts}
+            onSelectCategory={(slug) => handleSelectCategory(slug)}
+            onSelectSubcategory={(slug, sub) => handleSelectCategory(slug, sub)}
+          />
+        )}
+
+        {/* ==================== 3. CATEGORY & EXPLORE MARKETPLACE ==================== */}
+        {(route === "explore" || route === "category") && (
           <div className="space-y-6">
-            <div className="soft-card p-5 sm:p-6 space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            {/* Heading & Back Link */}
+            <div className="flex flex-col gap-3">
+              {route === "category" && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/buyer/dashboard")}
+                  className="inline-flex w-fit items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-3.5 py-1.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
+                >
+                  <ArrowLeft className="size-3.5" />
+                  <span>Back to Marketplace</span>
+                </button>
+              )}
+
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                  <h1 className="text-2xl font-bold text-ink">Explore Marketplace</h1>
+                  <p className="text-xs font-bold uppercase tracking-wider text-pb-ink-muted">
+                    {route === "category" ? "Category Marketplace" : "All Crafts"}
+                  </p>
+                  <h1 className="display-pb text-3xl sm:text-4xl text-pb-ink mt-1">
+                    {activeCategoryDef ? activeCategoryDef.label : "Explore Marketplace"}
+                  </h1>
+                  {activeCategoryDef && (
+                    <p className="text-sm text-pb-ink-muted mt-1.5 max-w-2xl">
+                      {activeCategoryDef.description}
+                    </p>
+                  )}
                 </div>
-                {(aiResult || searchQuery || categoryFilter !== "all" || maxPrice < 25000) && (
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-xs font-medium text-pb-ink-muted">
+                    {filteredProducts.length} {filteredProducts.length === 1 ? "product" : "products"}
+                  </span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    aria-label="Sort products"
+                    className="h-9 px-3.5 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
+                  >
+                    <option value="featured">Sort: Featured</option>
+                    <option value="price_asc">Price: Low to High</option>
+                    <option value="price_desc">Price: High to Low</option>
+                    <option value="newest">Recently Added</option>
+                    <option value="moq_asc">Minimum Order Quantity</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Subcategory Chips (Category Page) */}
+            {activeCategoryDef && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubcategory("all")}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    activeSubcategory === "all"
+                      ? "bg-pb-ink text-pb-paper"
+                      : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
+                  }`}
+                >
+                  All {activeCategoryDef.shortLabel}
+                </button>
+                {activeCategoryDef.subcategories.map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setActiveSubcategory(sub)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      activeSubcategory === sub
+                        ? "bg-pb-zest text-[#0c1a3d]"
+                        : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
+                    }`}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Filter Bar */}
+            <div className="pallet-glass rounded-[20px] border border-pb-border p-4 sm:p-5 shadow-card space-y-4">
+              {route === "explore" && (
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setAiResult(null);
-                      setAiError(null);
-                      setCategoryFilter("all");
-                      setMaxPrice(25000);
-                    }}
-                    className="text-xs font-semibold text-brand hover:underline cursor-pointer self-start md:self-auto"
+                    onClick={() => setCategoryFilter("all")}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                      categoryFilter === "all"
+                        ? "bg-pb-ink text-pb-paper"
+                        : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
+                    }`}
                   >
-                    Clear all filters
+                    All Crafts
                   </button>
-                )}
-              </div>
-
-              {aiError && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                  {aiError}
-                </div>
-              )}
-
-              {aiResult && (
-                <div className="p-3.5 rounded-2xl bg-brand-soft/70 border border-brand/20 text-xs text-ink flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong className="text-brand">Search Match:</strong>{" "}
-                    {aiResult.interpretedIntent}
-                  </span>
-                  <span className="font-mono text-ink-muted">
-                    {aiResult.matchedProductIds.length} matched
-                  </span>
-                </div>
-              )}
-
-              {/* Filters Row */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-hairline">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {BUYER_CATEGORIES.map((c) => (
+                  {BUYER_CATEGORY_LIST.map((c) => (
                     <button
-                      key={c.id}
+                      key={c.slug}
                       type="button"
-                      onClick={() => setCategoryFilter(c.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                        categoryFilter === c.id
-                          ? "bg-ink text-white"
-                          : "bg-bg text-ink-muted hover:text-ink"
+                      onClick={() => setCategoryFilter(c.slug)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                        categoryFilter === c.slug
+                          ? "bg-pb-ink text-pb-paper"
+                          : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
                       }`}
                     >
-                      {c.label}
+                      {c.shortLabel}
                     </button>
                   ))}
                 </div>
+              )}
 
-                <div className="flex flex-wrap items-center gap-4 text-xs">
-                  <label className="flex items-center gap-2 text-ink-muted">
-                    <span>Max ₹{maxPrice.toLocaleString("en-IN")}</span>
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-pb-border/70">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <select
+                    value={stateFilter}
+                    onChange={(e) => setStateFilter(e.target.value)}
+                    aria-label="Filter by state"
+                    className="h-9 px-3 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
+                  >
+                    <option value="all">All States</option>
+                    {productStates.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={artisanFilter}
+                    onChange={(e) => setArtisanFilter(e.target.value)}
+                    aria-label="Filter by artisan"
+                    className="h-9 px-3 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
+                  >
+                    <option value="all">All Artisans</option>
+                    {productArtisans.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <label className="flex items-center gap-2 text-pb-ink-muted bg-pb-paper border border-pb-border rounded-full px-3 h-9">
+                    <span className="whitespace-nowrap">Max ₹{maxPrice.toLocaleString("en-IN")}</span>
                     <input
                       type="range"
                       min={500}
@@ -854,51 +1051,90 @@ export function BuyerApp(props: BuyerAppProps) {
                       step={500}
                       value={maxPrice}
                       onChange={(e) => setMaxPrice(Number(e.target.value))}
-                      className="w-24 accent-brand cursor-pointer"
+                      className="w-20 accent-[#0c1a3d] cursor-pointer"
                     />
                   </label>
 
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                    className="h-9 px-2.5 rounded-xl bg-bg border border-hairline text-xs font-semibold text-ink cursor-pointer"
-                  >
-                    <option value="featured">Sort: Featured</option>
-                    <option value="price_asc">Price: Low to High</option>
-                    <option value="price_desc">Price: High to Low</option>
-                    <option value="moq_asc">Lowest MOQ</option>
-                  </select>
+                  <label className="flex items-center gap-2 text-pb-ink-muted bg-pb-paper border border-pb-border rounded-full px-3 h-9">
+                    <span className="whitespace-nowrap">MOQ ≤ {maxMoq}</span>
+                    <input
+                      type="range"
+                      min={3}
+                      max={100}
+                      step={1}
+                      value={maxMoq}
+                      onChange={(e) => setMaxMoq(Number(e.target.value))}
+                      className="w-16 accent-[#0c1a3d] cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 text-pb-ink-muted font-medium cursor-pointer pl-1">
+                    <input
+                      type="checkbox"
+                      checked={onlyInStock}
+                      onChange={(e) => setOnlyInStock(e.target.checked)}
+                      className="size-4 rounded accent-[#0c1a3d] cursor-pointer"
+                    />
+                    <span>In stock only</span>
+                  </label>
                 </div>
+
+                {(aiResult ||
+                  searchQuery ||
+                  categoryFilter !== "all" ||
+                  activeSubcategory !== "all" ||
+                  stateFilter !== "all" ||
+                  artisanFilter !== "all" ||
+                  maxPrice < 25000 ||
+                  maxMoq < 100 ||
+                  onlyInStock) && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="text-xs font-bold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-4 cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
+                )}
               </div>
             </div>
 
+            {aiError && (
+              <div className="p-3 rounded-2xl bg-pb-tangerine/15 border border-pb-tangerine/40 text-xs text-pb-ink">
+                {aiError}
+              </div>
+            )}
+
+            {aiResult && (
+              <div className="p-3.5 rounded-2xl bg-pb-zest/20 border border-pb-zest/50 text-xs text-pb-ink flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong className="font-bold">Search Match:</strong>{" "}
+                  {aiResult.interpretedIntent}
+                </span>
+                <span className="font-mono text-pb-ink-muted">
+                  {aiResult.matchedProductIds.length} matched
+                </span>
+              </div>
+            )}
+
             {filteredProducts.length === 0 ? (
               <EmptyState
-                title="No matching handmade lots found"
-                description="Try broadening your price ceiling, clearing the category filter, or describing another craft."
+                title="No matching handcrafted products found"
+                description="Try clearing a subcategory or widening your price and MOQ filters to see more artisan lots."
                 action={
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setAiResult(null);
-                      setCategoryFilter("all");
-                      setMaxPrice(25000);
-                    }}
-                    className="h-10 px-5 rounded-xl bg-brand text-white text-xs font-semibold cursor-pointer"
-                  >
+                  <PillButton variant="zest" size="sm" onClick={resetAllFilters}>
                     Reset Filters
-                  </button>
+                  </PillButton>
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 {filteredProducts.map((p) => (
                   <ProductCard
                     key={p.id}
                     product={p}
-                    saved={savedProductIds.includes(p.id)}
-                    onToggleSave={() => onToggleSavedProduct(p.id)}
+                    saved={isProductSaved(p)}
+                    onToggleSave={() => handleToggleSave(p)}
                     onOpen={() => onNavigate(`/buyer/products/${p.id}`)}
                     onQuote={() => openQuoteModal(p)}
                   />
@@ -908,16 +1144,16 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 3. PRODUCT DETAIL PAGE (SPLIT) */}
+        {/* ==================== 4. PRODUCT DETAIL PAGE ==================== */}
         {route === "product-detail" && (
           <div className="space-y-6">
             <button
               type="button"
               onClick={() => onNavigate("/buyer/explore")}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-muted hover:text-ink cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-4 py-2 text-xs font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to Explore
+              Back to Marketplace
             </button>
 
             {!activeProduct ? (
@@ -928,15 +1164,15 @@ export function BuyerApp(props: BuyerAppProps) {
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 <div className="lg:col-span-6 space-y-4">
-                  <div className="soft-card overflow-hidden bg-white">
+                  <div className="overflow-hidden rounded-[24px] border border-pb-border bg-pb-paper shadow-card">
                     <ImageWithFallback
                       src={activeProduct.imageUrl}
                       alt={activeProduct.titleEn}
                       className="w-full aspect-[4/3] object-cover"
                     />
                   </div>
-                  <div className="soft-card p-5 space-y-3">
-                    <h3 className="text-sm font-bold text-ink">Specifications & Compliance</h3>
+                  <div className="pallet-glass rounded-[24px] border border-pb-border p-5 shadow-card space-y-3">
+                    <h3 className="text-sm font-bold text-pb-ink">Specifications & Compliance</h3>
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <SpecRow label="HSN Code" value={activeProduct.hsnCode} mono />
                       <SpecRow label="GeM Category" value={activeProduct.gemCategory} />
@@ -949,41 +1185,41 @@ export function BuyerApp(props: BuyerAppProps) {
                 </div>
 
                 <div className="lg:col-span-6 space-y-5">
-                  <div className="soft-card p-6 sm:p-7 space-y-5">
+                  <div className="pallet-glass rounded-[24px] border border-pb-border p-6 sm:p-7 shadow-float space-y-5">
                     <div className="flex items-start justify-between gap-4">
                       <div className="space-y-1.5">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-brand">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-pb-ink-muted">
                           {t.categories[activeProduct.category]} · SKU {activeProduct.sku}
                         </p>
-                        <h1 className="text-2xl sm:text-3xl font-bold text-ink leading-tight">
+                        <h1 className="display-pb text-2xl sm:text-3xl text-pb-ink leading-tight">
                           {activeProduct.titleEn}
                         </h1>
-                        <p className="text-sm text-ink-muted">{activeProduct.titleHi}</p>
+                        <p className="text-sm text-pb-ink-muted">{activeProduct.titleHi}</p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => onToggleSavedProduct(activeProduct.id)}
-                        className={`p-2.5 rounded-xl border cursor-pointer shrink-0 ${
-                          savedProductIds.includes(activeProduct.id)
-                            ? "bg-brand-soft border-brand text-brand"
-                            : "bg-bg border-hairline text-ink-muted hover:text-ink"
+                        onClick={() => handleToggleSave(activeProduct)}
+                        className={`p-2.5 rounded-full border cursor-pointer shrink-0 transition-colors ${
+                          isProductSaved(activeProduct)
+                            ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
+                            : "bg-pb-paper border-pb-border text-pb-ink-muted hover:text-pb-ink"
                         }`}
                         aria-label="Save product"
                       >
-                        <Bookmark className="w-5 h-5" />
+                        <Heart className={`w-5 h-5 ${isProductSaved(activeProduct) ? "fill-current" : ""}`} />
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-end justify-between gap-4 p-4 rounded-2xl bg-bg border border-hairline">
+                    <div className="flex flex-wrap items-end justify-between gap-4 p-4 rounded-2xl bg-pb-mist border border-pb-border">
                       <div>
-                        <p className="text-xs text-ink-muted">Wholesale unit price</p>
-                        <p className="text-3xl font-bold font-mono tabular-nums text-ink">
+                        <p className="text-xs text-pb-ink-muted">Wholesale unit price</p>
+                        <p className="text-3xl font-bold font-mono tabular-nums text-pb-ink">
                           ₹{activeProduct.price.toLocaleString("en-IN")}
                         </p>
                       </div>
-                      <div className="text-right text-xs text-ink-muted space-y-0.5 tabular-nums">
+                      <div className="text-right text-xs text-pb-ink-muted space-y-0.5 tabular-nums">
                         <p>
-                          MOQ: <strong className="text-ink">{activeProduct.moq} units</strong>
+                          MOQ: <strong className="text-pb-ink">{activeProduct.moq} pieces</strong>
                         </p>
                         <p>
                           Ready stock: <strong className="text-success">{activeProduct.stock} units</strong>
@@ -991,10 +1227,10 @@ export function BuyerApp(props: BuyerAppProps) {
                       </div>
                     </div>
 
-                    <p className="text-sm text-ink leading-relaxed">{activeProduct.descriptionEn}</p>
+                    <p className="text-sm text-pb-ink leading-relaxed">{activeProduct.descriptionEn}</p>
 
                     {activeProduct.bulletsEn.length > 0 && (
-                      <ul className="space-y-2 text-sm text-ink-muted">
+                      <ul className="space-y-2 text-sm text-pb-ink-muted">
                         {activeProduct.bulletsEn.map((b, idx) => (
                           <li key={idx} className="flex items-start gap-2">
                             <Check className="w-4 h-4 text-success shrink-0 mt-0.5" />
@@ -1004,16 +1240,16 @@ export function BuyerApp(props: BuyerAppProps) {
                       </ul>
                     )}
 
-                    {/* Bulk tier preview */}
+                    {/* Bulk pricing tiers */}
                     <div className="grid grid-cols-3 gap-2 text-center text-xs">
                       {[
                         { qty: `${activeProduct.moq}+`, disc: 0 },
                         { qty: "25+", disc: 6 },
                         { qty: "100+", disc: 12 },
                       ].map((tier) => (
-                        <div key={tier.qty} className="p-3 rounded-xl bg-bg border border-hairline">
-                          <p className="text-ink-muted font-medium">{tier.qty} units</p>
-                          <p className="font-mono font-bold text-ink mt-0.5 tabular-nums">
+                        <div key={tier.qty} className="p-3 rounded-2xl bg-pb-mist border border-pb-border">
+                          <p className="text-pb-ink-muted font-medium">{tier.qty} units</p>
+                          <p className="font-mono font-bold text-pb-ink mt-0.5 tabular-nums">
                             ₹{Math.round(activeProduct.price * (1 - tier.disc / 100)).toLocaleString("en-IN")}
                           </p>
                           {tier.disc > 0 && (
@@ -1026,30 +1262,28 @@ export function BuyerApp(props: BuyerAppProps) {
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                      <button
-                        type="button"
+                      <PillButton
+                        variant="zest"
+                        className="flex-1 justify-between"
                         onClick={() => openQuoteModal(activeProduct)}
-                        className="flex-1 h-12 px-6 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-semibold cursor-pointer"
                       >
                         Request Bulk Quotation
-                      </button>
-                      <button
-                        type="button"
+                      </PillButton>
+                      <PillButton
+                        variant="glass"
                         onClick={() => {
                           setActiveThreadArtisanId(activeProduct.artisanId);
                           onNavigate("/buyer/messages");
                         }}
-                        className="h-12 px-5 rounded-2xl border border-hairline bg-white hover:bg-panel text-sm font-semibold text-ink flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <MessageSquare className="w-4 h-4" />
-                        <span>Message Artisan</span>
-                      </button>
+                        Message Artisan
+                      </PillButton>
                     </div>
                   </div>
 
-                  {/* Artisan card */}
+                  {/* Artisan Card */}
                   {activeProductArtisan && (
-                    <div className="soft-card p-5 flex items-center justify-between gap-4">
+                    <div className="pallet-glass rounded-[24px] border border-pb-border p-5 shadow-card flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5 min-w-0">
                         <ImageWithFallback
                           src={activeProductArtisan.avatarUrl}
@@ -1058,14 +1292,14 @@ export function BuyerApp(props: BuyerAppProps) {
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <p className="text-sm font-bold text-ink truncate">
+                            <p className="text-sm font-bold text-pb-ink truncate">
                               {activeProductArtisan.name}
                             </p>
                             {activeProductArtisan.verifiedStatus === "verified" && (
                               <ShieldCheck className="w-4 h-4 text-success shrink-0" />
                             )}
                           </div>
-                          <p className="text-xs text-ink-muted truncate">
+                          <p className="text-xs text-pb-ink-muted truncate">
                             {activeProductArtisan.cluster}, {activeProductArtisan.state} ·{" "}
                             {activeProductArtisan.productionCapacity}
                           </p>
@@ -1074,7 +1308,7 @@ export function BuyerApp(props: BuyerAppProps) {
                       <button
                         type="button"
                         onClick={() => onToggleSavedArtisan(activeProductArtisan.id)}
-                        className="h-9 px-3.5 rounded-xl border border-hairline bg-bg text-xs font-semibold text-ink cursor-pointer shrink-0"
+                        className="h-9 px-4 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer shrink-0"
                       >
                         {savedArtisanIds.includes(activeProductArtisan.id) ? "Saved" : "Follow"}
                       </button>
@@ -1086,21 +1320,23 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 4. SUPPLIER / ARTISAN DIRECTORY */}
+        {/* ==================== 5. ARTISAN DIRECTORY ==================== */}
         {route === "artisans" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-bold text-ink">Artisan Supplier Directory</h1>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Connect directly with craft clusters across India. Verification badges represent demo moderation state.
+                <h1 className="display-pb text-3xl sm:text-4xl text-pb-ink">
+                  Artisan Supplier Directory
+                </h1>
+                <p className="text-sm text-pb-ink-muted mt-1">
+                  Connect directly with verified craft clusters across India.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <select
                   value={artisanStateFilter}
                   onChange={(e) => setArtisanStateFilter(e.target.value)}
-                  className="h-10 px-3 rounded-xl bg-white border border-hairline text-xs font-semibold text-ink cursor-pointer"
+                  className="h-10 px-4 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
                 >
                   <option value="all">All States</option>
                   {states.map((st) => (
@@ -1112,23 +1348,27 @@ export function BuyerApp(props: BuyerAppProps) {
                 <select
                   value={artisanCraftFilter}
                   onChange={(e) => setArtisanCraftFilter(e.target.value as CraftCategory | "all")}
-                  className="h-10 px-3 rounded-xl bg-white border border-hairline text-xs font-semibold text-ink cursor-pointer"
+                  className="h-10 px-4 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
                 >
-                  {BUYER_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
+                  <option value="all">All Crafts</option>
+                  <option value="textile">Textiles</option>
+                  <option value="pottery">Pottery</option>
+                  <option value="wood">Woodcraft</option>
+                  <option value="jewelry">Jewelry</option>
+                  <option value="metalwork">Metalwork</option>
                 </select>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredArtisans.map((art) => {
-                const count = publishedProducts.filter((p) => p.artisanId === art.id).length;
+                const count = allCatalogProducts.filter((p) => p.artisanId === art.id).length;
                 const saved = savedArtisanIds.includes(art.id);
                 return (
-                  <div key={art.id} className="soft-card p-5 flex flex-col gap-4">
+                  <div
+                    key={art.id}
+                    className="pallet-glass rounded-[22px] border border-pb-border p-5 shadow-card flex flex-col gap-4"
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <ImageWithFallback
@@ -1137,8 +1377,8 @@ export function BuyerApp(props: BuyerAppProps) {
                           className="w-14 h-14 rounded-2xl object-cover shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-base font-bold text-ink truncate">{art.name}</p>
-                          <p className="text-xs text-ink-muted flex items-center gap-1 truncate">
+                          <p className="text-base font-bold text-pb-ink truncate">{art.name}</p>
+                          <p className="text-xs text-pb-ink-muted flex items-center gap-1 truncate">
                             <MapPin className="w-3 h-3 shrink-0" />
                             {art.cluster}, {art.state}
                           </p>
@@ -1150,10 +1390,10 @@ export function BuyerApp(props: BuyerAppProps) {
                       <button
                         type="button"
                         onClick={() => onToggleSavedArtisan(art.id)}
-                        className={`p-2 rounded-xl border cursor-pointer ${
+                        className={`p-2 rounded-full border cursor-pointer ${
                           saved
-                            ? "bg-brand-soft border-brand text-brand"
-                            : "bg-bg border-hairline text-ink-muted"
+                            ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
+                            : "bg-pb-paper border-pb-border text-pb-ink-muted"
                         }`}
                         aria-label="Save artisan"
                       >
@@ -1161,18 +1401,18 @@ export function BuyerApp(props: BuyerAppProps) {
                       </button>
                     </div>
 
-                    <p className="text-xs text-ink-muted leading-relaxed line-clamp-3">
+                    <p className="text-xs text-pb-ink-muted leading-relaxed line-clamp-3">
                       {art.bio}
                     </p>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs bg-bg p-3 rounded-xl border border-hairline">
+                    <div className="grid grid-cols-2 gap-2 text-xs bg-pb-mist p-3 rounded-2xl border border-pb-border">
                       <div>
-                        <p className="text-ink-muted">Capacity</p>
-                        <p className="font-semibold text-ink truncate">{art.productionCapacity}</p>
+                        <p className="text-pb-ink-muted">Capacity</p>
+                        <p className="font-semibold text-pb-ink truncate">{art.productionCapacity}</p>
                       </div>
                       <div>
-                        <p className="text-ink-muted">Listings</p>
-                        <p className="font-semibold text-ink">{count} active lots</p>
+                        <p className="text-pb-ink-muted">Listings</p>
+                        <p className="font-semibold text-pb-ink">{count} active lots</p>
                       </div>
                     </div>
 
@@ -1180,12 +1420,12 @@ export function BuyerApp(props: BuyerAppProps) {
                       <button
                         type="button"
                         onClick={() => {
-                          setCategoryFilter(art.craftFocus);
-                          setSearchQuery(art.name);
+                          setArtisanFilter(art.name);
+                          setCategoryFilter("all");
                           setAiResult(null);
                           onNavigate("/buyer/explore");
                         }}
-                        className="flex-1 h-10 rounded-xl bg-brand-soft text-brand text-xs font-semibold cursor-pointer"
+                        className="flex-1 h-10 rounded-full bg-pb-ink text-pb-paper text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
                       >
                         View Catalog
                       </button>
@@ -1195,7 +1435,7 @@ export function BuyerApp(props: BuyerAppProps) {
                           setActiveThreadArtisanId(art.id);
                           onNavigate("/buyer/messages");
                         }}
-                        className="h-10 px-4 rounded-xl border border-hairline bg-white text-xs font-semibold text-ink cursor-pointer"
+                        className="h-10 px-4 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer"
                       >
                         Chat
                       </button>
@@ -1207,14 +1447,14 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 5. QUOTATIONS & NEGOTIATION */}
+        {/* ==================== 6. QUOTATIONS ==================== */}
         {route === "quotations" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-bold text-ink">Bulk Quotations</h1>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Review artisan responses and counter-offers. Accepting creates a confirmed order synced with the Seller workspace.
+                <h1 className="display-pb text-3xl sm:text-4xl text-pb-ink">My Quotations</h1>
+                <p className="text-sm text-pb-ink-muted mt-1">
+                  Track bulk RFQs, negotiate pricing, and accept artisan counter-offers.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1223,13 +1463,13 @@ export function BuyerApp(props: BuyerAppProps) {
                     key={tab}
                     type="button"
                     onClick={() => setQuoteTab(tab)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold capitalize cursor-pointer ${
                       quoteTab === tab
-                        ? "bg-ink text-white"
-                        : "bg-white border border-hairline text-ink-muted hover:text-ink"
+                        ? "bg-pb-ink text-pb-paper"
+                        : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
                     }`}
                   >
-                    {tab}
+                    {tab === "new" ? "Requested" : tab}
                   </button>
                 ))}
               </div>
@@ -1240,19 +1480,22 @@ export function BuyerApp(props: BuyerAppProps) {
                 title="No quotations in this view"
                 description="Browse handmade lots and submit a bulk quotation request to begin negotiation."
                 action={
-                  <button
-                    type="button"
+                  <PillButton
+                    variant="zest"
+                    size="sm"
                     onClick={() => onNavigate("/buyer/explore")}
-                    className="h-10 px-5 rounded-xl bg-brand text-white text-xs font-semibold cursor-pointer"
                   >
                     Explore Products
-                  </button>
+                  </PillButton>
                 }
               />
             ) : (
               <div className="space-y-4">
                 {filteredInquiries.map((inq) => (
-                  <div key={inq.id} className="soft-card p-5 sm:p-6 space-y-4">
+                  <div
+                    key={inq.id}
+                    className="pallet-glass rounded-[22px] border border-pb-border p-5 sm:p-6 shadow-card space-y-4"
+                  >
                     <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                       <div className="flex items-start gap-4 min-w-0">
                         <ImageWithFallback
@@ -1262,26 +1505,26 @@ export function BuyerApp(props: BuyerAppProps) {
                         />
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-base font-bold text-ink">{inq.productTitle}</p>
+                            <p className="text-base font-bold text-pb-ink">{inq.productTitle}</p>
                             <StatusLabel status={inq.status} />
                           </div>
-                          <p className="text-xs text-ink-muted">
-                            Supplier: <strong className="text-ink">{inq.artisanName}</strong> · Qty{" "}
-                            <strong className="font-mono text-ink">{inq.quantity}</strong> · Offer{" "}
-                            <strong className="font-mono text-ink">
+                          <p className="text-xs text-pb-ink-muted">
+                            Supplier: <strong className="text-pb-ink">{inq.artisanName}</strong> · Qty{" "}
+                            <strong className="font-mono text-pb-ink">{inq.quantity}</strong> · Offer{" "}
+                            <strong className="font-mono text-pb-ink">
                               ₹{inq.offeredPricePerUnit.toLocaleString("en-IN")}
                             </strong>
                             {inq.counterPricePerUnit ? (
                               <>
                                 {" "}
                                 · Counter{" "}
-                                <strong className="font-mono text-brand">
+                                <strong className="font-mono text-pb-ink">
                                   ₹{inq.counterPricePerUnit.toLocaleString("en-IN")}
                                 </strong>
                               </>
                             ) : null}
                           </p>
-                          <p className="text-xs text-ink-muted">{inq.message}</p>
+                          <p className="text-xs text-pb-ink-muted">{inq.message}</p>
                         </div>
                       </div>
 
@@ -1297,7 +1540,7 @@ export function BuyerApp(props: BuyerAppProps) {
                                 `Accepted counter-offer of ₹${inq.counterPricePerUnit || inq.offeredPricePerUnit}/unit.`
                               )
                             }
-                            className="h-9 px-4 rounded-xl bg-success text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                            className="h-9 px-4 rounded-full bg-pb-zest text-[#0c1a3d] text-xs font-bold cursor-pointer shrink-0 disabled:opacity-60"
                           >
                             Accept Counter
                           </button>
@@ -1307,7 +1550,7 @@ export function BuyerApp(props: BuyerAppProps) {
                             onClick={() =>
                               handleBuyerRespond(inq, "declined", "Declined counter-offer.")
                             }
-                            className="h-9 px-4 rounded-xl border border-hairline bg-white text-xs font-semibold text-ink-muted cursor-pointer disabled:opacity-60"
+                            className="h-9 px-4 rounded-full border border-pb-border bg-pb-paper text-xs font-semibold text-pb-ink-muted cursor-pointer disabled:opacity-60"
                           >
                             Decline
                           </button>
@@ -1316,16 +1559,16 @@ export function BuyerApp(props: BuyerAppProps) {
                     </div>
 
                     {inq.history && inq.history.length > 0 && (
-                      <div className="pt-3 border-t border-hairline space-y-1.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <div className="pt-3 border-t border-pb-border space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-pb-ink-muted">
                           Negotiation Timeline
                         </p>
                         {inq.history.map((ev, i) => (
-                          <div key={i} className="text-xs text-ink-muted flex flex-wrap gap-x-2">
-                            <span className="font-semibold text-ink capitalize">{ev.actor}</span>
+                          <div key={i} className="text-xs text-pb-ink-muted flex flex-wrap gap-x-2">
+                            <span className="font-semibold text-pb-ink capitalize">{ev.actor}</span>
                             <span>{ev.action}</span>
                             {ev.pricePerUnit ? (
-                              <span className="font-mono text-brand">
+                              <span className="font-mono font-semibold text-pb-ink">
                                 ₹{ev.pricePerUnit.toLocaleString("en-IN")}/unit
                               </span>
                             ) : null}
@@ -1341,12 +1584,12 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 6. ORDERS & TIMELINE */}
+        {/* ==================== 7. ORDERS ==================== */}
         {route === "orders" && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-2xl font-bold text-ink">Confirmed Orders</h1>
-              <p className="text-xs text-ink-muted mt-0.5">
+              <h1 className="display-pb text-3xl sm:text-4xl text-pb-ink">My Orders</h1>
+              <p className="text-sm text-pb-ink-muted mt-1">
                 Live production and shipping progress synced directly with artisan updates.
               </p>
             </div>
@@ -1361,7 +1604,10 @@ export function BuyerApp(props: BuyerAppProps) {
                 {orders.map((ord) => {
                   const activeIdx = ORDER_STEPS.indexOf(ord.status);
                   return (
-                    <div key={ord.id} className="soft-card p-5 sm:p-6 space-y-5">
+                    <div
+                      key={ord.id}
+                      className="pallet-glass rounded-[22px] border border-pb-border p-5 sm:p-6 shadow-card space-y-5"
+                    >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-4 min-w-0">
                           <ImageWithFallback
@@ -1371,28 +1617,27 @@ export function BuyerApp(props: BuyerAppProps) {
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-brand">
+                              <span className="font-mono text-xs font-bold text-pb-ink">
                                 {ord.orderNumber}
                               </span>
                               <StatusLabel status={ord.status} />
                             </div>
-                            <p className="text-base font-bold text-ink truncate mt-0.5">
+                            <p className="text-base font-bold text-pb-ink truncate mt-0.5">
                               {ord.productTitle}
                             </p>
-                            <p className="text-xs text-ink-muted">
+                            <p className="text-xs text-pb-ink-muted">
                               {ord.artisanName} · {ord.quantity} units · {ord.deliveryLocation}
                             </p>
                           </div>
                         </div>
                         <div className="text-left sm:text-right shrink-0">
-                          <p className="text-xs text-ink-muted">Total Value</p>
-                          <p className="text-xl font-bold font-mono tabular-nums text-ink">
+                          <p className="text-xs text-pb-ink-muted">Total Value</p>
+                          <p className="text-xl font-bold font-mono tabular-nums text-pb-ink">
                             ₹{ord.totalAmount.toLocaleString("en-IN")}
                           </p>
                         </div>
                       </div>
 
-                      {/* Visual Order Progress Timeline */}
                       <div className="grid grid-cols-4 gap-2 pt-2">
                         {ORDER_STEPS.map((st, idx) => {
                           const done = idx <= activeIdx;
@@ -1400,12 +1645,12 @@ export function BuyerApp(props: BuyerAppProps) {
                             <div key={st} className="space-y-1.5">
                               <div
                                 className={`h-2 rounded-full transition-colors ${
-                                  done ? "bg-success" : "bg-hairline"
+                                  done ? "bg-pb-zest" : "bg-pb-border"
                                 }`}
                               />
                               <p
                                 className={`text-[11px] font-semibold capitalize ${
-                                  done ? "text-ink" : "text-ink-muted"
+                                  done ? "text-pb-ink" : "text-pb-ink-muted"
                                 }`}
                               >
                                 {st.replace("_", " ")}
@@ -1422,11 +1667,11 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 7. SHARED TRANSLATED MESSAGES */}
+        {/* ==================== 8. MESSAGES ==================== */}
         {route === "messages" && (
-          <div className="soft-card overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[540px]">
-            <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-hairline bg-bg/60 p-3 space-y-1.5">
-              <p className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-ink-muted">
+          <div className="pallet-glass rounded-[24px] border border-pb-border shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[540px]">
+            <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-pb-border bg-pb-mist/60 p-3 space-y-1.5">
+              <p className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-pb-ink-muted">
                 Artisan Threads
               </p>
               {artisans.map((art) => {
@@ -1438,7 +1683,7 @@ export function BuyerApp(props: BuyerAppProps) {
                     type="button"
                     onClick={() => setActiveThreadArtisanId(art.id)}
                     className={`w-full p-3 rounded-2xl text-left flex items-center gap-3 cursor-pointer transition-colors ${
-                      active ? "bg-white border border-hairline shadow-xs" : "hover:bg-white/60"
+                      active ? "bg-pb-paper border border-pb-border shadow-card" : "hover:bg-pb-paper/60"
                     }`}
                   >
                     <ImageWithFallback
@@ -1447,8 +1692,8 @@ export function BuyerApp(props: BuyerAppProps) {
                       className="w-10 h-10 rounded-xl object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-ink truncate">{art.name}</p>
-                      <p className="text-xs text-ink-muted truncate">
+                      <p className="text-sm font-semibold text-pb-ink truncate">{art.name}</p>
+                      <p className="text-xs text-pb-ink-muted truncate">
                         {art.cluster} · {count} msgs
                       </p>
                     </div>
@@ -1458,20 +1703,19 @@ export function BuyerApp(props: BuyerAppProps) {
             </aside>
 
             <section className="md:col-span-8 flex flex-col">
-              <div className="px-5 py-4 border-b border-hairline flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-ink">
-                    {artisans.find((a) => a.id === activeThreadArtisanId)?.name || "Select Artisan"}
-                  </p>
-                  <p className="text-xs text-ink-muted">
-                    Use Gemini Translate on any message to read it in {LANGUAGES.find((l) => l.code === language)?.englishName}.
-                  </p>
-                </div>
+              <div className="px-5 py-4 border-b border-pb-border">
+                <p className="text-sm font-bold text-pb-ink">
+                  {artisans.find((a) => a.id === activeThreadArtisanId)?.name || "Select Artisan"}
+                </p>
+                <p className="text-xs text-pb-ink-muted">
+                  Translate any message to read it in{" "}
+                  {LANGUAGES.find((l) => l.code === language)?.englishName}.
+                </p>
               </div>
 
               <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[400px]">
                 {threadMessages.length === 0 ? (
-                  <p className="text-sm text-ink-muted text-center py-12">
+                  <p className="text-sm text-pb-ink-muted text-center py-12">
                     Start a conversation about lead times, custom colors, or packaging.
                   </p>
                 ) : (
@@ -1486,16 +1730,26 @@ export function BuyerApp(props: BuyerAppProps) {
                         <div
                           className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                             mine
-                              ? "bg-brand text-white"
-                              : "bg-bg border border-hairline text-ink"
+                              ? "bg-pb-ink text-pb-paper"
+                              : "bg-pb-paper border border-pb-border text-pb-ink"
                           }`}
                         >
-                          <p className={`text-[10px] font-semibold mb-1 ${mine ? "text-white/80" : "text-ink-muted"}`}>
+                          <p
+                            className={`text-[10px] font-semibold mb-1 ${
+                              mine ? "text-pb-paper/75" : "text-pb-ink-muted"
+                            }`}
+                          >
                             {msg.senderName}
                           </p>
                           <p>{msg.text}</p>
                           {translated && (
-                            <p className={`mt-2 pt-2 border-t text-xs ${mine ? "border-white/25 text-white/90" : "border-hairline text-brand"}`}>
+                            <p
+                              className={`mt-2 pt-2 border-t text-xs ${
+                                mine
+                                  ? "border-pb-paper/20 text-pb-paper/90"
+                                  : "border-pb-border text-pb-ink-muted"
+                              }`}
+                            >
                               {translated}
                             </p>
                           )}
@@ -1505,10 +1759,12 @@ export function BuyerApp(props: BuyerAppProps) {
                             type="button"
                             onClick={() => handleTranslate(msg)}
                             disabled={translatingId === msg.id}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline cursor-pointer px-1"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-2 cursor-pointer px-1"
                           >
                             <Languages className="w-3 h-3" />
-                            <span>{translatingId === msg.id ? "Translating..." : "Translate"}</span>
+                            <span>
+                              {translatingId === msg.id ? "Translating..." : "Translate"}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -1519,18 +1775,18 @@ export function BuyerApp(props: BuyerAppProps) {
 
               <form
                 onSubmit={handleSendMessage}
-                className="p-4 border-t border-hairline flex items-center gap-2.5"
+                className="p-4 border-t border-pb-border flex items-center gap-2.5"
               >
                 <input
                   value={draftMessage}
                   onChange={(e) => setDraftMessage(e.target.value)}
                   placeholder="Write a message to this artisan..."
-                  className="flex-1 h-11 px-4 rounded-2xl bg-bg border border-hairline text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/25"
+                  className="flex-1 h-11 px-5 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink focus:outline-none focus:ring-2 focus:ring-pb-zest"
                 />
                 <button
                   type="submit"
                   disabled={sendingMsg || !draftMessage.trim()}
-                  className="h-11 px-5 rounded-2xl bg-brand text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="h-11 px-5 rounded-full bg-pb-zest text-[#0c1a3d] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   <span>Send</span>
@@ -1540,28 +1796,37 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 8. SAVED PRODUCTS & ARTISANS */}
+        {/* ==================== 9. SAVED PRODUCTS ==================== */}
         {route === "saved" && (
           <div className="space-y-8">
-            <h1 className="text-2xl font-bold text-ink">Saved Shortlist</h1>
+            <h1 className="display-pb text-3xl sm:text-4xl text-pb-ink">Saved Shortlist</h1>
 
             <section className="space-y-4">
-              <h2 className="text-base font-bold text-ink">
+              <h2 className="text-base font-bold text-pb-ink">
                 Saved Products ({savedProducts.length})
               </h2>
               {savedProducts.length === 0 ? (
                 <EmptyState
                   title="No saved products yet"
-                  description="Bookmark handmade listings while exploring to compare them here."
+                  description="Bookmark handcrafted listings while exploring to compare them here."
+                  action={
+                    <PillButton
+                      variant="zest"
+                      size="sm"
+                      onClick={() => onNavigate("/buyer/explore")}
+                    >
+                      Explore Products
+                    </PillButton>
+                  }
                 />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                   {savedProducts.map((p) => (
                     <ProductCard
                       key={p.id}
                       product={p}
                       saved
-                      onToggleSave={() => onToggleSavedProduct(p.id)}
+                      onToggleSave={() => handleToggleSave(p)}
                       onOpen={() => onNavigate(`/buyer/products/${p.id}`)}
                       onQuote={() => openQuoteModal(p)}
                     />
@@ -1571,7 +1836,7 @@ export function BuyerApp(props: BuyerAppProps) {
             </section>
 
             <section className="space-y-4">
-              <h2 className="text-base font-bold text-ink">
+              <h2 className="text-base font-bold text-pb-ink">
                 Followed Artisans ({savedArtisans.length})
               </h2>
               {savedArtisans.length === 0 ? (
@@ -1582,16 +1847,19 @@ export function BuyerApp(props: BuyerAppProps) {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {savedArtisans.map((a) => (
-                    <div key={a.id} className="soft-card p-4 flex items-center justify-between gap-3">
+                    <div
+                      key={a.id}
+                      className="pallet-glass rounded-[20px] border border-pb-border p-4 shadow-card flex items-center justify-between gap-3"
+                    >
                       <div className="flex items-center gap-3 min-w-0">
                         <ImageWithFallback
                           src={a.avatarUrl}
                           alt={a.name}
-                          className="w-12 h-12 rounded-xl object-cover shrink-0"
+                          className="w-12 h-12 rounded-2xl object-cover shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-ink truncate">{a.name}</p>
-                          <p className="text-xs text-ink-muted truncate">
+                          <p className="text-sm font-bold text-pb-ink truncate">{a.name}</p>
+                          <p className="text-xs text-pb-ink-muted truncate">
                             {a.cluster}, {a.state}
                           </p>
                         </div>
@@ -1599,7 +1867,7 @@ export function BuyerApp(props: BuyerAppProps) {
                       <button
                         type="button"
                         onClick={() => onToggleSavedArtisan(a.id)}
-                        className="text-xs font-semibold text-brand cursor-pointer shrink-0"
+                        className="text-xs font-semibold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-4 cursor-pointer shrink-0"
                       >
                         Remove
                       </button>
@@ -1611,216 +1879,350 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 9. BUYER ORGANIZATION PROFILE */}
+        {/* ==================== 10. PROFILE & ORGANIZATION ==================== */}
         {route === "profile" && (
-          <form onSubmit={handleSaveProfile} className="max-w-2xl soft-card p-6 sm:p-8 space-y-5">
+          <div className="max-w-2xl space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="display-pb text-3xl text-pb-ink">Buyer Profile</h1>
+                <p className="text-sm text-pb-ink-muted mt-1">
+                  Manage your account and B2B organization sourcing details.
+                </p>
+              </div>
+              <div className="inline-flex rounded-full bg-pb-paper border border-pb-border p-1">
+                <button
+                  type="button"
+                  onClick={() => setProfileTab("user")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer ${
+                    profileTab === "user" ? "bg-pb-ink text-pb-paper" : "text-pb-ink-muted"
+                  }`}
+                >
+                  <User className="size-3.5" />
+                  <span>My Profile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileTab("org")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer ${
+                    profileTab === "org" ? "bg-pb-ink text-pb-paper" : "text-pb-ink-muted"
+                  }`}
+                >
+                  <Building2 className="size-3.5" />
+                  <span>Organization</span>
+                </button>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleSaveProfile}
+              className="pallet-glass rounded-[24px] border border-pb-border p-6 sm:p-8 shadow-float space-y-5"
+            >
+              {profileTab === "user" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Full Name</span>
+                    <input
+                      value={profileDraft.contactPerson}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, contactPerson: e.target.value }))
+                      }
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Email Address</span>
+                    <input
+                      type="email"
+                      value={userEmail}
+                      onChange={(e) => setUserEmail(e.target.value)}
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Phone Number</span>
+                    <input
+                      value={userPhone}
+                      onChange={(e) => setUserPhone(e.target.value)}
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Buyer Role</span>
+                    <input
+                      disabled
+                      value="Business Buyer"
+                      className="w-full h-11 px-4 rounded-full bg-pb-mist border border-pb-border text-sm text-pb-ink-muted font-normal"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Business Name</span>
+                    <input
+                      value={profileDraft.businessName}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, businessName: e.target.value }))
+                      }
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Business Type</span>
+                    <select
+                      value={profileDraft.businessType}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({
+                          ...d,
+                          businessType: e.target.value as BuyerProfile["businessType"],
+                        }))
+                      }
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    >
+                      <option value="retailer">Retailer</option>
+                      <option value="wholesaler">Wholesaler</option>
+                      <option value="exporter">Exporter</option>
+                      <option value="hospitality">Hospitality</option>
+                      <option value="institutional">Institutional / GeM</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Business Address / Location</span>
+                    <input
+                      value={profileDraft.location}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, location: e.target.value }))
+                      }
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>GSTIN (Optional)</span>
+                    <input
+                      value={gstin}
+                      onChange={(e) => setGstin(e.target.value)}
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border font-mono text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Sourcing Category</span>
+                    <input
+                      value={profileDraft.businessCategory}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, businessCategory: e.target.value }))
+                      }
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Expected Monthly Volume</span>
+                    <input
+                      value={profileDraft.expectedMonthlyQty}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, expectedMonthlyQty: e.target.value }))
+                      }
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm text-pb-ink font-normal"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap gap-3">
+                <PillButton type="submit" variant="zest">
+                  {savingProfile ? "Saving..." : "Save Changes"}
+                </PillButton>
+                <PillButton variant="glass" onClick={() => onNavigate("/buyer/settings")}>
+                  Account Settings
+                </PillButton>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ==================== 11. ACCOUNT SETTINGS ==================== */}
+        {route === "settings" && (
+          <div className="max-w-2xl space-y-6">
             <div>
-              <h1 className="text-2xl font-bold text-ink">Organization Profile</h1>
-              <p className="text-xs text-ink-muted mt-0.5">
-                Used to pre-fill bulk quotation requests and display your sourcing credentials to artisans.
+              <h1 className="display-pb text-3xl text-pb-ink">Account Settings</h1>
+              <p className="text-sm text-pb-ink-muted mt-1">
+                Customize language, notifications, and appearance preferences.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="space-y-1.5 text-xs font-semibold text-ink-muted">
-                <span>Business Name</span>
-                <input
-                  value={profileDraft.businessName}
-                  onChange={(e) =>
-                    setProfileDraft((d) => ({ ...d, businessName: e.target.value }))
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
-                />
-              </label>
-              <label className="space-y-1.5 text-xs font-semibold text-ink-muted">
-                <span>Contact Person</span>
-                <input
-                  value={profileDraft.contactPerson}
-                  onChange={(e) =>
-                    setProfileDraft((d) => ({ ...d, contactPerson: e.target.value }))
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
-                />
-              </label>
-              <label className="space-y-1.5 text-xs font-semibold text-ink-muted">
-                <span>Business Type</span>
-                <select
-                  value={profileDraft.businessType}
-                  onChange={(e) =>
-                    setProfileDraft((d) => ({
-                      ...d,
-                      businessType: e.target.value as BuyerProfile["businessType"],
-                    }))
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
-                >
-                  <option value="retailer">Retailer</option>
-                  <option value="wholesaler">Wholesaler</option>
-                  <option value="exporter">Exporter</option>
-                  <option value="hospitality">Hospitality</option>
-                  <option value="institutional">Institutional / GeM</option>
-                </select>
-              </label>
-              <label className="space-y-1.5 text-xs font-semibold text-ink-muted">
-                <span>Location</span>
-                <input
-                  value={profileDraft.location}
-                  onChange={(e) =>
-                    setProfileDraft((d) => ({ ...d, location: e.target.value }))
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
-                />
-              </label>
-              <label className="space-y-1.5 text-xs font-semibold text-ink-muted">
-                <span>Sourcing Category</span>
-                <input
-                  value={profileDraft.businessCategory}
-                  onChange={(e) =>
-                    setProfileDraft((d) => ({ ...d, businessCategory: e.target.value }))
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
-                />
-              </label>
-              <label className="space-y-1.5 text-xs font-semibold text-ink-muted">
-                <span>Expected Monthly Volume</span>
-                <input
-                  value={profileDraft.expectedMonthlyQty}
-                  onChange={(e) =>
-                    setProfileDraft((d) => ({ ...d, expectedMonthlyQty: e.target.value }))
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
-                />
-              </label>
+            {/* Language */}
+            <div className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card space-y-4">
+              <div className="flex items-center gap-2.5">
+                <Languages className="size-5 text-pb-ink" />
+                <h2 className="text-base font-bold text-pb-ink">Language Preferences</h2>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                {LANGUAGES.map((l) => (
+                  <button
+                    key={l.code}
+                    type="button"
+                    onClick={() => onSelectLanguage(l.code)}
+                    className={`h-11 rounded-full border text-sm font-semibold transition-colors cursor-pointer ${
+                      language === l.code
+                        ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
+                        : "bg-pb-paper border-pb-border text-pb-ink hover:bg-pb-mist"
+                    }`}
+                  >
+                    {l.nativeLabel}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="pt-2 flex flex-wrap gap-3">
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="h-11 px-6 rounded-2xl bg-brand text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
-              >
-                {savingProfile ? "Saving..." : "Save Changes"}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("/admin")}
-                className="h-11 px-5 rounded-2xl border border-hairline bg-white text-sm font-semibold text-ink cursor-pointer"
-              >
-                Admin Console
-              </button>
+            {/* Appearance */}
+            <div className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-bold text-pb-ink">Appearance</h2>
+                <p className="text-xs text-pb-ink-muted mt-0.5">
+                  Currently using {theme === "dark" ? "Dark" : "Light"} mode.
+                </p>
+              </div>
+              <ThemeToggle theme={theme} onToggle={onToggleTheme} className="size-11" />
             </div>
-          </form>
+
+            {/* Notifications */}
+            <div className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card space-y-4">
+              <div className="flex items-center gap-2.5">
+                <Bell className="size-5 text-pb-ink" />
+                <h2 className="text-base font-bold text-pb-ink">Notifications</h2>
+              </div>
+              <div className="space-y-3">
+                <ToggleRow
+                  label="Quotation responses & counter-offers"
+                  checked={notifQuotes}
+                  onChange={setNotifQuotes}
+                />
+                <ToggleRow
+                  label="Order production & shipping updates"
+                  checked={notifOrders}
+                  onChange={setNotifOrders}
+                />
+                <ToggleRow
+                  label="New artisan cluster collection drops"
+                  checked={notifDrops}
+                  onChange={setNotifDrops}
+                />
+              </div>
+            </div>
+          </div>
         )}
       </main>
 
-      {/* Mobile Bottom Nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 glass-panel border-t border-hairline grid grid-cols-5 px-1 py-1.5">
-        {navItems.slice(0, 5).map((item) => {
-          const active = route === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.path)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-semibold cursor-pointer ${
-                active ? "text-brand bg-brand-soft/60" : "text-ink-muted"
-              }`}
-            >
-              {item.icon}
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* 6. PROFESSIONAL FOOTER */}
+      <BuyerFooter onNavigate={onNavigate} />
 
-      {/* Request Quotation Modal */}
+      {/* REQUEST QUOTATION MODAL */}
       {quoteProduct && (
-        <div className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Request bulk quotation"
+          className="fixed inset-0 z-50 bg-[#0c1a3d]/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
           <form
             onSubmit={submitQuote}
-            className="w-full sm:max-w-lg bg-white sm:rounded-[28px] rounded-t-[28px] p-6 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-lg bg-pb-paper border border-pb-border sm:rounded-[28px] rounded-t-[28px] p-6 space-y-4 shadow-float text-pb-ink"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-ink">Request Bulk Quotation</h2>
-                <p className="text-xs text-ink-muted">
-                  {quoteProduct.titleEn} · {quoteProduct.artisanName}
-                </p>
+              <div className="flex items-center gap-3 min-w-0">
+                <ImageWithFallback
+                  src={quoteProduct.imageUrl}
+                  alt={quoteProduct.titleEn}
+                  className="size-12 rounded-xl object-cover shrink-0"
+                />
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold text-pb-ink">Request Bulk Quotation</h2>
+                  <p className="text-xs text-pb-ink-muted truncate">
+                    {quoteProduct.titleEn} · {quoteProduct.artisanName}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setQuoteProduct(null)}
-                className="p-2 rounded-xl hover:bg-bg cursor-pointer"
+                className="p-2 rounded-full hover:bg-pb-mist cursor-pointer shrink-0"
                 aria-label="Close quote form"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {quoteError && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-pb-tangerine/40 bg-pb-tangerine/15 px-4 py-2.5 text-xs font-medium text-pb-ink"
+              >
+                {quoteError}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
-              <label className="space-y-1 text-xs font-semibold text-ink-muted">
-                <span>Quantity (MOQ {quoteProduct.moq})</span>
+              <label className="space-y-1 text-xs font-semibold text-pb-ink-muted">
+                <span>Required Qty (MOQ {quoteProduct.moq})</span>
                 <input
                   type="number"
                   min={1}
                   value={quoteQty}
-                  onChange={(e) => setQuoteQty(Math.max(1, Number(e.target.value)))}
-                  className="w-full h-11 px-3 rounded-xl bg-bg border border-hairline font-mono text-sm text-ink"
+                  onChange={(e) => {
+                    setQuoteQty(Math.max(1, Number(e.target.value)));
+                    setQuoteError(null);
+                  }}
+                  className="w-full h-11 px-4 rounded-full bg-pb-mist border border-pb-border font-mono text-sm text-pb-ink"
                 />
               </label>
-              <label className="space-y-1 text-xs font-semibold text-ink-muted">
+              <label className="space-y-1 text-xs font-semibold text-pb-ink-muted">
                 <span>Target Price / Unit (₹)</span>
                 <input
                   type="number"
                   min={50}
                   value={quotePrice}
                   onChange={(e) => setQuotePrice(Math.max(50, Number(e.target.value)))}
-                  className="w-full h-11 px-3 rounded-xl bg-bg border border-hairline font-mono text-sm text-ink"
+                  className="w-full h-11 px-4 rounded-full bg-pb-mist border border-pb-border font-mono text-sm text-pb-ink"
                 />
               </label>
-              <label className="space-y-1 text-xs font-semibold text-ink-muted">
+              <label className="space-y-1 text-xs font-semibold text-pb-ink-muted">
                 <span>Delivery Location</span>
                 <input
                   value={quoteLocation}
                   onChange={(e) => setQuoteLocation(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
+                  className="w-full h-11 px-4 rounded-full bg-pb-mist border border-pb-border text-sm text-pb-ink font-normal"
                 />
               </label>
-              <label className="space-y-1 text-xs font-semibold text-ink-muted">
-                <span>Required By</span>
+              <label className="space-y-1 text-xs font-semibold text-pb-ink-muted">
+                <span>Expected Delivery Date</span>
                 <input
                   type="date"
                   value={quoteDate}
                   onChange={(e) => setQuoteDate(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
+                  className="w-full h-11 px-4 rounded-full bg-pb-mist border border-pb-border text-sm text-pb-ink font-normal"
                 />
               </label>
             </div>
 
-            <label className="block space-y-1 text-xs font-semibold text-ink-muted">
-              <span>Message to Artisan</span>
+            <label className="block space-y-1 text-xs font-semibold text-pb-ink-muted">
+              <span>Additional Requirements</span>
               <textarea
                 rows={3}
                 value={quoteMsg}
                 onChange={(e) => setQuoteMsg(e.target.value)}
-                className="w-full p-3 rounded-xl bg-bg border border-hairline text-sm text-ink font-normal"
+                className="w-full p-4 rounded-2xl bg-pb-mist border border-pb-border text-sm text-pb-ink font-normal"
               />
             </label>
 
-            <div className="flex items-center justify-between pt-2 text-xs text-ink-muted">
+            <div className="flex items-center justify-between pt-2 text-xs text-pb-ink-muted">
               <span>
                 Est. Total:{" "}
-                <strong className="font-mono text-ink text-sm">
+                <strong className="font-mono text-pb-ink text-sm">
                   ₹{(quoteQty * quotePrice).toLocaleString("en-IN")}
                 </strong>
               </span>
-              <button
-                type="submit"
-                disabled={quoteSubmitting}
-                className="h-11 px-6 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
-              >
-                {quoteSubmitting ? "Sending..." : "Send Request"}
-              </button>
+              <PillButton type="submit" variant="zest" size="sm">
+                {quoteSubmitting ? "Submitting..." : "Submit Request"}
+              </PillButton>
             </div>
           </form>
         </div>
@@ -1836,66 +2238,87 @@ function ProductCard({
   onOpen,
   onQuote,
 }: {
-  product: Product;
+  product: CatalogProduct;
   saved: boolean;
   onToggleSave: () => void;
   onOpen: () => void;
   onQuote: () => void;
 }) {
   return (
-    <article className="soft-card overflow-hidden flex flex-col group">
-      <div className="relative overflow-hidden bg-panel">
-        <button type="button" onClick={onOpen} className="block w-full cursor-pointer">
+    <article className="group flex flex-col overflow-hidden rounded-[20px] border border-pb-border bg-pb-paper shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-float">
+      <div className="relative aspect-[4/3] overflow-hidden bg-pb-mist">
+        <button type="button" onClick={onOpen} className="block h-full w-full cursor-pointer">
           <ImageWithFallback
             src={product.imageUrl}
             alt={product.titleEn}
-            className="w-full aspect-[4/3] object-cover group-hover:scale-[1.03] transition-transform duration-300"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         </button>
+
+        {product.isFeatured && (
+          <span className="absolute left-3 top-3 rounded-full bg-pb-paper/90 backdrop-blur-sm border border-pb-border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-pb-ink">
+            Featured
+          </span>
+        )}
+
         <button
           type="button"
           onClick={onToggleSave}
-          aria-label="Save listing"
-          className={`absolute top-3 right-3 w-9 h-9 rounded-xl flex items-center justify-center backdrop-blur-md border transition-colors cursor-pointer ${
+          aria-label={saved ? "Remove from saved products" : "Save product"}
+          className={`absolute right-3 top-3 grid size-9 place-items-center rounded-full backdrop-blur-md border transition-colors cursor-pointer ${
             saved
-              ? "bg-brand text-white border-brand"
-              : "bg-white/90 text-ink border-white/60 hover:bg-white"
+              ? "bg-pb-zest text-[#0c1a3d] border-pb-zest"
+              : "bg-pb-paper/90 text-pb-ink border-pb-border hover:bg-pb-paper"
           }`}
         >
-          <Bookmark className="w-4 h-4" />
+          <Heart className={`size-4 ${saved ? "fill-current" : ""}`} />
         </button>
-        <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md text-[11px] font-semibold text-ink">
-          MOQ {product.moq}
-        </span>
       </div>
 
-      <div className="p-4 flex-1 flex flex-col gap-3">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         <button type="button" onClick={onOpen} className="text-left space-y-1 cursor-pointer">
-          <p className="text-[11px] font-semibold text-brand uppercase tracking-wider">
-            {product.state} · {product.category}
+          <p className="text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
+            {product.categorySlug.replace("-", " ")} · {product.state}
           </p>
-          <h3 className="text-base font-bold text-ink leading-snug line-clamp-2">
+          <h3 className="text-[15px] font-bold leading-snug text-pb-ink line-clamp-2">
             {product.titleEn}
           </h3>
-          <p className="text-xs text-ink-muted truncate">{product.artisanName}</p>
+          <p className="flex items-center gap-1.5 text-xs text-pb-ink-muted truncate">
+            <User className="size-3 shrink-0" />
+            <span>Artisan: {product.artisanName}</span>
+          </p>
         </button>
 
-        <div className="mt-auto pt-3 border-t border-hairline flex items-center justify-between gap-2">
-          <div>
-            <p className="font-mono text-lg font-bold tabular-nums text-ink">
+        <div className="mt-auto space-y-3 pt-3 border-t border-pb-border">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-mono text-xl font-bold tabular-nums text-pb-ink">
               ₹{product.price.toLocaleString("en-IN")}
+              <span className="font-sans text-[11px] font-medium text-pb-ink-muted">
+                {" "}
+                / piece
+              </span>
             </p>
-            <p className="text-[10px] text-ink-muted flex items-center gap-1">
-              <Package className="w-3 h-3" /> {product.stock} in stock
+            <p className="text-[11px] font-semibold text-pb-ink-muted whitespace-nowrap">
+              MOQ: {product.moq}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onQuote}
-            className="h-9 px-3.5 rounded-xl bg-brand-soft hover:bg-brand text-brand hover:text-white text-xs font-semibold transition-colors cursor-pointer"
-          >
-            Request Quote
-          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onOpen}
+              className="h-9 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink transition-colors cursor-pointer"
+            >
+              View Product
+            </button>
+            <button
+              type="button"
+              onClick={onQuote}
+              className="h-9 rounded-full bg-pb-ink hover:bg-pb-zest text-pb-paper hover:text-[#0c1a3d] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Request Quote
+            </button>
+          </div>
         </div>
       </div>
     </article>
@@ -1912,13 +2335,44 @@ function SpecRow({
   mono?: boolean;
 }) {
   return (
-    <div className="p-3 rounded-xl bg-bg border border-hairline">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+    <div className="p-3 rounded-2xl bg-pb-mist border border-pb-border">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
         {label}
       </p>
-      <p className={`text-xs font-semibold text-ink mt-0.5 break-words ${mono ? "font-mono" : ""}`}>
+      <p className={`text-xs font-semibold text-pb-ink mt-0.5 break-words ${mono ? "font-mono" : ""}`}>
         {value}
       </p>
     </div>
+  );
+}
+
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
+      <span className="text-sm font-medium text-pb-ink">{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
+          checked ? "bg-pb-zest" : "bg-pb-border"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-xs transition-transform ${
+            checked ? "translate-x-5" : "translate-x-0"
+          }`}
+        />
+      </button>
+    </label>
   );
 }

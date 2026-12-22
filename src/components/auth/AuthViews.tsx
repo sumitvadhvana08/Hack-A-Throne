@@ -90,7 +90,7 @@ const DEMO_DEFAULTS = {
       { value: "1.2k+", label: "Verified crafts" },
       { value: "Direct", label: "Cluster sourcing" },
     ],
-    destination: "/buyer/explore",
+    destination: "/buyer/dashboard",
   },
 } as const;
 

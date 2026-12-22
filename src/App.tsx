@@ -377,12 +377,16 @@ export default function App() {
       );
     }
 
-    if (pathname.startsWith("/buyer")) {
+    if (pathname.startsWith("/buyer") || pathname.startsWith("/marketplace")) {
       const parts = pathname.split("/");
-      const seg = parts[2] || "dashboard";
+      const isMarketplaceAlias = pathname.startsWith("/marketplace");
+      const seg = isMarketplaceAlias ? parts[2] || "explore" : parts[2] || "dashboard";
       const productId = seg === "products" ? parts[3] : undefined;
+      const categorySlug = seg === "category" ? parts[3] : undefined;
       let buyerRoute: BuyerRoute = "dashboard";
       if (seg === "explore") buyerRoute = "explore";
+      else if (seg === "categories") buyerRoute = "categories";
+      else if (seg === "category" && categorySlug) buyerRoute = "category";
       else if (seg === "products" && productId) buyerRoute = "product-detail";
       else if (seg === "artisans") buyerRoute = "artisans";
       else if (seg === "quotations") buyerRoute = "quotations";
@@ -390,11 +394,20 @@ export default function App() {
       else if (seg === "messages") buyerRoute = "messages";
       else if (seg === "saved") buyerRoute = "saved";
       else if (seg === "profile") buyerRoute = "profile";
+      else if (seg === "settings") buyerRoute = "settings";
       return (
         <BuyerApp
           route={buyerRoute}
           selectedProductId={productId}
+          selectedCategorySlug={categorySlug}
           onNavigate={navigate}
+          selectedRole={selectedRole}
+          onLogout={() => {
+            handleSelectRole("guest");
+            navigate("/");
+          }}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           buyerProfile={buyerProfile}
           onBuyerProfileUpdated={setBuyerProfile}
           artisans={artisans}

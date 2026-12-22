@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Building2,
+  ChevronDown,
+  ClipboardList,
+  Heart,
+  LogOut,
+  MessageSquare,
+  Package,
+  Settings,
+  User,
+} from "lucide-react";
+import type { BuyerProfile } from "../../types/index.ts";
+
+interface ProfileDropdownProps {
+  buyerProfile: BuyerProfile;
+  ordersCount: number;
+  quotationsCount: number;
+  savedCount: number;
+  onNavigate: (path: string) => void;
+  onLogout: () => void;
+}
+
+export function ProfileDropdown({
+  buyerProfile,
+  ordersCount,
+  quotationsCount,
+  savedCount,
+  onNavigate,
+  onLogout,
+}: ProfileDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const initials = buyerProfile.contactPerson
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("") || "BA";
+
+  const go = (path: string) => {
+    setOpen(false);
+    onNavigate(path);
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-paper pl-1.5 pr-3 text-xs font-semibold text-pb-ink shadow-xs transition-colors hover:bg-pb-mist cursor-pointer"
+      >
+        <span className="grid size-7 place-items-center rounded-full bg-pb-ink text-[11px] font-bold text-pb-zest">
+          {initials}
+        </span>
+        <span className="hidden md:inline max-w-[116px] truncate">
+          {buyerProfile.contactPerson || "Buyer Account"}
+        </span>
+        <ChevronDown
+          className={`size-3.5 text-pb-ink-muted transition-transform duration-200 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {/* Dropdown Panel */}
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 mt-2 w-[276px] origin-top-right overflow-hidden rounded-[1.5rem] border border-pb-border bg-pb-paper text-pb-ink shadow-float z-50"
+        >
+          {/* Header Info */}
+          <div className="bg-pb-mist/80 px-4 py-3.5 border-b border-pb-border">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pb-ink text-sm font-bold text-pb-zest">
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-pb-ink">
+                  {buyerProfile.contactPerson}
+                </p>
+                <p className="text-[11px] font-semibold text-pb-ink-muted">
+                  Business Buyer
+                </p>
+                <p className="truncate text-[11px] text-pb-ink-muted">
+                  {buyerProfile.businessName}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Account Links */}
+          <div className="p-2 space-y-0.5">
+            <MenuItem
+              icon={<User className="size-4" />}
+              label="My Profile"
+              onClick={() => go("/buyer/profile")}
+            />
+            <MenuItem
+              icon={<Building2 className="size-4" />}
+              label="Organization Profile"
+              onClick={() => go("/buyer/profile")}
+            />
+          </div>
+
+          <hr className="border-pb-border mx-3" />
+
+          {/* B2B Services */}
+          <div className="p-2 space-y-0.5">
+            <MenuItem
+              icon={<Package className="size-4" />}
+              label="My Orders"
+              badge={ordersCount}
+              onClick={() => go("/buyer/orders")}
+            />
+            <MenuItem
+              icon={<ClipboardList className="size-4" />}
+              label="My Quotations"
+              badge={quotationsCount}
+              onClick={() => go("/buyer/quotations")}
+            />
+            <MenuItem
+              icon={<MessageSquare className="size-4" />}
+              label="Messages"
+              onClick={() => go("/buyer/messages")}
+            />
+            <MenuItem
+              icon={<Heart className="size-4" />}
+              label="Saved Products"
+              badge={savedCount}
+              onClick={() => go("/buyer/saved")}
+            />
+          </div>
+
+          <hr className="border-pb-border mx-3" />
+
+          {/* Settings & Logout */}
+          <div className="p-2 space-y-0.5">
+            <MenuItem
+              icon={<Settings className="size-4" />}
+              label="Account Settings"
+              onClick={() => go("/buyer/settings")}
+            />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onLogout();
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-red-600 dark:text-red-400 transition-colors hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+            >
+              <LogOut className="size-4" />
+              <span>Log Out</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  badge,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  badge?: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-pb-ink transition-colors hover:bg-pb-mist cursor-pointer"
+    >
+      <span className="flex items-center gap-3">
+        <span className="text-pb-ink-muted">{icon}</span>
+        <span>{label}</span>
+      </span>
+      {badge && badge > 0 ? (
+        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-pb-zest text-[#0c1a3d] text-[10px] font-bold flex items-center justify-center">
+          {badge}
+        </span>
+      ) : null}
+    </button>
+  );
+}
