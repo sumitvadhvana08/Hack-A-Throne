@@ -75,8 +75,8 @@ export default function App() {
   const [geminiConfigured, setGeminiConfigured] = useState(false);
 
   const [language, setLanguage] = useState<LanguageCode>(() => {
-    const saved = window.localStorage.getItem("kalasetu_lang") as LanguageCode | null;
-    return saved || "en";
+    const saved = window.localStorage.getItem("kalasetu_lang");
+    return saved === "hi" || saved === "gu" || saved === "en" ? saved : "en";
   });
   const [selectedRole, setSelectedRole] = useState<UserRole>(() => {
     const saved = window.localStorage.getItem("kalasetu_role") as UserRole | null;

@@ -14,18 +14,12 @@ const LANGUAGE_NAMES: Record<LanguageCode, string> = {
   en: "English",
   hi: "Hindi",
   gu: "Gujarati",
-  mr: "Marathi",
-  bn: "Bengali",
-  ta: "Tamil",
 };
 
 const TTS_LOCALES: Record<LanguageCode, string> = {
   en: "en-IN",
   hi: "hi-IN",
   gu: "gu-IN",
-  mr: "mr-IN",
-  bn: "bn-IN",
-  ta: "ta-IN",
 };
 
 const VALID_CATEGORIES = new Set<CraftCategory>([
@@ -36,7 +30,7 @@ const VALID_CATEGORIES = new Set<CraftCategory>([
   "jewelry",
 ]);
 const VALID_BACKDROPS = new Set<BackdropStyle>(["white", "stone", "linen", "ice"]);
-const VALID_LANGUAGES = new Set<LanguageCode>(["en", "hi", "gu", "mr", "bn", "ta"]);
+const VALID_LANGUAGES = new Set<LanguageCode>(["en", "hi", "gu"]);
 
 function stripDataUrlPrefix(base64OrDataUrl: string): { data: string; mimeType?: string } {
   const match = base64OrDataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -195,7 +189,7 @@ Generate a professional B2B craft listing in crisp English and clear natural Hin
       schema: {
         type: "object",
         properties: {
-          detectedLanguage: { type: "string", enum: ["en", "hi", "gu", "mr", "bn", "ta"] },
+          detectedLanguage: { type: "string", enum: ["en", "hi", "gu"] },
           titleEn: { type: "string" },
           titleHi: { type: "string" },
           descriptionEn: { type: "string" },
@@ -350,12 +344,6 @@ function buildLocalReason(lang: LanguageCode, min: number, max: number, suggeste
       return `अनुमानित संदर्भ डेटा के अनुसार ऐसी वस्तुएँ ${fmt(min)} से ${fmt(max)} के बीच बिकती हैं। आपकी लागत और +${trend}% मांग को देखते हुए ${fmt(suggested)} उचित कीमत है।`;
     case "gu":
       return `સંદર્ભ ડેટા મુજબ આ પ્રકારની વસ્તુઓ ${fmt(min)} થી ${fmt(max)} વચ્ચે વેચાય છે. તમારો ખર્ચ અને +${trend}% માંગ જોતાં ${fmt(suggested)} યોગ્ય ભાવ છે.`;
-    case "mr":
-      return `संदर्भ डेटानुसार अशा वस्तू ${fmt(min)} ते ${fmt(max)} दरम्यान विकल्या जातात. तुमचा खर्च आणि +${trend}% मागणी लक्षात घेता ${fmt(suggested)} योग्य किंमत आहे.`;
-    case "bn":
-      return `রেফারেন্স ডেটা অনুযায়ী এ ধরনের পণ্য ${fmt(min)} থেকে ${fmt(max)} এর মধ্যে বিক্রি হয়। আপনার খরচ ও +${trend}% চাহিদা ধরে ${fmt(suggested)} ন্যায্য দাম।`;
-    case "ta":
-      return `குறிப்பு தரவின் படி இதுபோன்ற பொருட்கள் ${fmt(min)} முதல் ${fmt(max)} வரை விற்கப்படுகின்றன. உங்கள் செலவு மற்றும் +${trend}% தேவையை கருதி ${fmt(suggested)} சரியான விலை.`;
     default:
       return `Based on illustrative reference comparables, similar items range between ${fmt(min)} and ${fmt(max)}. With your costs and +${trend}% demand estimate, ${fmt(suggested)} protects a fair margin.`;
   }

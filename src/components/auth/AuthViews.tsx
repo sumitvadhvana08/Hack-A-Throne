@@ -360,14 +360,14 @@ export function AuthViews({
                       aria-checked={accountRole === "seller"}
                       onClick={() => handleRoleChange("seller")}
                       className={`group flex items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 cursor-pointer ${accountRole === "seller"
-                          ? "border-pb-ink bg-pb-ink text-pb-paper shadow-card"
-                          : "border-pb-border bg-pb-paper/80 text-pb-ink hover:bg-pb-paper"
+                        ? "border-pb-ink bg-pb-ink text-pb-paper shadow-card"
+                        : "border-pb-border bg-pb-paper/80 text-pb-ink hover:bg-pb-paper"
                         }`}
                     >
                       <span
                         className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${accountRole === "seller"
-                            ? "bg-pb-zest text-[#0c1a3d]"
-                            : "bg-pb-ice text-pb-ink"
+                          ? "bg-pb-zest text-[#0c1a3d]"
+                          : "bg-pb-ice text-pb-ink"
                           }`}
                       >
                         <Store className="size-4" />
@@ -378,8 +378,8 @@ export function AuthViews({
                         </span>
                         <span
                           className={`block truncate text-[11px] ${accountRole === "seller"
-                              ? "text-pb-paper/75"
-                              : "text-pb-ink-muted"
+                            ? "text-pb-paper/75"
+                            : "text-pb-ink-muted"
                             }`}
                         >
                           Sell &amp; list crafts
@@ -393,14 +393,14 @@ export function AuthViews({
                       aria-checked={accountRole === "buyer"}
                       onClick={() => handleRoleChange("buyer")}
                       className={`group flex items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 cursor-pointer ${accountRole === "buyer"
-                          ? "border-pb-ink bg-pb-ink text-pb-paper shadow-card"
-                          : "border-pb-border bg-pb-paper/80 text-pb-ink hover:bg-pb-paper"
+                        ? "border-pb-ink bg-pb-ink text-pb-paper shadow-card"
+                        : "border-pb-border bg-pb-paper/80 text-pb-ink hover:bg-pb-paper"
                         }`}
                     >
                       <span
                         className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${accountRole === "buyer"
-                            ? "bg-pb-tangerine text-[#0c1a3d]"
-                            : "bg-pb-ice text-pb-ink"
+                          ? "bg-pb-tangerine text-[#0c1a3d]"
+                          : "bg-pb-ice text-pb-ink"
                           }`}
                       >
                         <Building2 className="size-4" />
@@ -411,8 +411,8 @@ export function AuthViews({
                         </span>
                         <span
                           className={`block truncate text-[11px] ${accountRole === "buyer"
-                              ? "text-pb-paper/75"
-                              : "text-pb-ink-muted"
+                            ? "text-pb-paper/75"
+                            : "text-pb-ink-muted"
                             }`}
                         >
                           Explore &amp; source
@@ -733,8 +733,8 @@ export function AuthViews({
                   type="button"
                   onClick={() => setOnboardRole(r)}
                   className={`h-10 rounded-full text-xs font-semibold cursor-pointer transition-colors ${onboardRole === r
-                      ? "bg-pb-ink text-pb-paper shadow-card"
-                      : "text-pb-ink-muted hover:text-pb-ink"
+                    ? "bg-pb-ink text-pb-paper shadow-card"
+                    : "text-pb-ink-muted hover:text-pb-ink"
                     }`}
                 >
                   {r === "seller" ? "Artisan / Artist" : "Buyer"}
@@ -753,8 +753,8 @@ export function AuthViews({
                         type="button"
                         onClick={() => onSelectLanguage(l.code)}
                         className={`h-10 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${language === l.code
-                            ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
-                            : "bg-pb-paper border-pb-border text-pb-ink"
+                          ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
+                          : "bg-pb-paper border-pb-border text-pb-ink"
                           }`}
                       >
                         {l.nativeLabel}
@@ -772,8 +772,8 @@ export function AuthViews({
                         type="button"
                         onClick={() => setCraftFocus(c)}
                         className={`h-10 px-3 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${craftFocus === c
-                            ? "bg-pb-ink border-pb-ink text-pb-paper"
-                            : "bg-pb-paper border-pb-border text-pb-ink"
+                          ? "bg-pb-ink border-pb-ink text-pb-paper"
+                          : "bg-pb-paper border-pb-border text-pb-ink"
                           }`}
                       >
                         {t.categories[c]}

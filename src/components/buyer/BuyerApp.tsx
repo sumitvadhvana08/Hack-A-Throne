@@ -34,6 +34,7 @@ import type {
   Product,
 } from "../../types/index.ts";
 import { ImageWithFallback } from "../ImageWithFallback.tsx";
+import { PillButton } from "../landing/PalletUI.tsx";
 import { BrandMark } from "../ui/BrandMark.tsx";
 import { EmptyState, StatusLabel } from "../ui/SharedUI.tsx";
 
@@ -385,27 +386,156 @@ export function BuyerApp(props: BuyerAppProps) {
   );
 
   return (
-    <div className="min-h-screen bg-bg text-ink flex flex-col">
-      {/* Independent Commercial B2B Header */}
-      <header className="sticky top-0 z-30 glass-panel border-b border-hairline">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6 min-w-0">
+    <div className="pallet-bg min-h-screen text-pb-ink flex flex-col">
+      {/* E-Commerce Top Navbar matching the landing page design */}
+      <header className="sticky top-0 z-30 shadow-float">
+        {/* Primary Bar: Logo | Search Bar | Language + Login + Signup */}
+        <div className="pallet-glass border-x-0 border-t-0 text-pb-ink">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-3 sm:gap-5">
+            {/* Top-left Logo */}
             <button
               type="button"
               onClick={() => onNavigate("/")}
-              className="flex items-center gap-2.5 cursor-pointer shrink-0"
+              className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
             >
-              <BrandMark className="w-7 h-7" />
+              <BrandMark className="w-8 h-8" />
               <div className="text-left leading-tight">
-                <p className="text-sm font-bold text-ink tracking-tight">KalaSetu</p>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-brand">
-                  Buyer Sourcing
+                <p className="text-base font-bold text-pb-ink tracking-tight">KalaSetu</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
+                  Marketplace
                 </p>
               </div>
             </button>
 
-            <nav className="hidden lg:flex items-center gap-1" aria-label="Buyer navigation">
-              {navItems.slice(0, 7).map((item) => {
+            {/* Centered E-Commerce Search Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (route !== "explore") onNavigate("/buyer/explore");
+                handleAISearch();
+              }}
+              className="hidden md:flex flex-1 max-w-2xl items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card focus-within:ring-2 focus-within:ring-pb-zest"
+              role="search"
+            >
+              <div className="relative flex-1 flex items-center">
+                <input
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (!e.target.value.trim()) setAiResult(null);
+                  }}
+                  placeholder="Search handmade crafts, textiles, pottery, artisans..."
+                  aria-label="Search marketplace"
+                  className="w-full h-10 pl-5 pr-8 bg-transparent text-sm text-pb-ink placeholder:text-pb-ink-muted focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setAiResult(null);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-2 p-1 text-pb-ink-muted hover:text-pb-ink cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={aiSearching}
+                className="h-10 px-5 bg-pb-zest hover:opacity-90 text-[#0c1a3d] text-sm font-bold flex items-center gap-2 cursor-pointer shrink-0 transition-opacity disabled:opacity-70"
+              >
+                {aiSearching ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Search className="w-4 h-4" />
+                )}
+                <span>Search</span>
+              </button>
+            </form>
+
+            {/* Right Controls: Languages (EN / HI / GU), Login, Signup */}
+            <div className="ml-auto flex items-center gap-2 shrink-0">
+              <div className="relative hidden sm:flex items-center">
+                <Languages className="w-3.5 h-3.5 text-pb-ink-muted pointer-events-none absolute left-3" />
+                <select
+                  value={language}
+                  onChange={(e) => onSelectLanguage(e.target.value as LanguageCode)}
+                  aria-label="Interface language"
+                  className="h-9 pl-8 pr-3 rounded-full bg-pb-paper hover:bg-pb-mist border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-pb-zest [&>option]:text-pb-ink [&>option]:bg-pb-paper"
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.nativeLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <PillButton
+                variant="glass"
+                size="sm"
+                className="hidden sm:inline-flex"
+                onClick={() => onNavigate("/login?role=buyer")}
+              >
+                Log in
+              </PillButton>
+
+              <PillButton
+                variant="ink"
+                size="sm"
+                className="hidden sm:inline-flex"
+                onClick={() => onNavigate("/register?role=buyer")}
+              >
+                Sign up
+              </PillButton>
+            </div>
+          </div>
+
+          {/* Mobile Search Bar Row */}
+          <div className="md:hidden px-4 pb-2.5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (route !== "explore") onNavigate("/buyer/explore");
+                handleAISearch();
+              }}
+              className="flex items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card"
+              role="search"
+            >
+              <input
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (!e.target.value.trim()) setAiResult(null);
+                }}
+                placeholder="Search crafts, artisans, pottery..."
+                aria-label="Search marketplace"
+                className="flex-1 h-10 px-4 bg-transparent text-sm text-pb-ink placeholder:text-pb-ink-muted focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={aiSearching}
+                className="h-10 px-4 bg-pb-zest text-[#0c1a3d] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-70"
+              >
+                {aiSearching ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Search className="w-4 h-4" />
+                )}
+                <span>Search</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Secondary Category / Section Navigation Strip */}
+        <div className="bg-pb-paper border-b border-pb-border">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-11 flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <nav className="flex items-center gap-1" aria-label="Buyer navigation">
+              {navItems.map((item) => {
                 const active =
                   route === item.id ||
                   (route === "product-detail" && item.id === "explore");
@@ -414,16 +544,16 @@ export function BuyerApp(props: BuyerAppProps) {
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.path)}
-                    className={`relative px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`relative px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                       active
-                        ? "bg-brand-soft text-brand"
-                        : "text-ink-muted hover:text-ink hover:bg-white/70"
+                        ? "bg-pb-ink text-pb-paper"
+                        : "text-pb-ink-muted hover:text-pb-ink hover:bg-pb-mist"
                     }`}
                   >
                     {item.icon}
                     <span>{item.label}</span>
                     {item.badge ? (
-                      <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-bold flex items-center justify-center">
+                      <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-pb-zest text-[#0c1a3d] text-[10px] font-bold flex items-center justify-center">
                         {item.badge}
                       </span>
                     ) : null}
@@ -431,40 +561,22 @@ export function BuyerApp(props: BuyerAppProps) {
                 );
               })}
             </nav>
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <select
-              value={language}
-              onChange={(e) => onSelectLanguage(e.target.value as LanguageCode)}
-              aria-label="Interface language"
-              className="hidden sm:block h-9 px-2.5 rounded-xl bg-white border border-hairline text-xs font-semibold text-ink cursor-pointer"
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.nativeLabel}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => onNavigate("/seller/dashboard")}
-              className="hidden sm:inline-flex h-9 px-3 rounded-xl border border-hairline bg-white hover:bg-panel text-xs font-semibold text-ink items-center gap-1.5 cursor-pointer"
-            >
-              <span>Seller View</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate("/buyer/profile")}
-              className="h-9 px-3 rounded-xl bg-ink text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span className="hidden md:inline max-w-[120px] truncate">
-                {buyerProfile.businessName}
-              </span>
-            </button>
+            {/* Mobile Language Selector */}
+            <div className="sm:hidden ml-auto pl-2 shrink-0">
+              <select
+                value={language}
+                onChange={(e) => onSelectLanguage(e.target.value as LanguageCode)}
+                aria-label="Interface language"
+                className="h-8 px-2.5 rounded-full bg-pb-mist border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </header>
@@ -670,16 +782,13 @@ export function BuyerApp(props: BuyerAppProps) {
           </div>
         )}
 
-        {/* 2. EXPLORE MARKETPLACE WITH AI SEARCH */}
+        {/* 2. EXPLORE MARKETPLACE */}
         {route === "explore" && (
           <div className="space-y-6">
             <div className="soft-card p-5 sm:p-6 space-y-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <h1 className="text-2xl font-bold text-ink">Explore Marketplace</h1>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Natural-language discovery powered by Gemini against real published listings (demo dataset).
-                  </p>
                 </div>
                 {(aiResult || searchQuery || categoryFilter !== "all" || maxPrice < 25000) && (
                   <button
@@ -698,29 +807,6 @@ export function BuyerApp(props: BuyerAppProps) {
                 )}
               </div>
 
-              <form onSubmit={handleAISearch} className="flex flex-col sm:flex-row gap-2.5">
-                <div className="flex-1 relative">
-                  <Sparkles className="w-4 h-4 text-brand absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      if (!e.target.value.trim()) setAiResult(null);
-                    }}
-                    placeholder='e.g. "sustainable handwoven scarves under ₹2500" or "Jaipur blue pottery"'
-                    className="w-full h-12 pl-10 pr-4 rounded-2xl bg-bg border border-hairline text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/25"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={aiSearching}
-                  className="h-12 px-6 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
-                >
-                  {aiSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                  <span>Search with AI</span>
-                </button>
-              </form>
-
               {aiError && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   {aiError}
@@ -730,9 +816,7 @@ export function BuyerApp(props: BuyerAppProps) {
               {aiResult && (
                 <div className="p-3.5 rounded-2xl bg-brand-soft/70 border border-brand/20 text-xs text-ink flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    <strong className="text-brand">
-                      {aiResult.aiUsed ? "Gemini AI Match:" : "Keyword Match:"}
-                    </strong>{" "}
+                    <strong className="text-brand">Search Match:</strong>{" "}
                     {aiResult.interpretedIntent}
                   </span>
                   <span className="font-mono text-ink-muted">

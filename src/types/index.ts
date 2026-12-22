@@ -1,4 +1,4 @@
-export type LanguageCode = "en" | "hi" | "gu" | "mr" | "bn" | "ta";
+export type LanguageCode = "en" | "hi" | "gu";
 
 export type CraftCategory =
   | "textile"
