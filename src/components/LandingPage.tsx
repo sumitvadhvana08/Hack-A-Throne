@@ -11,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { gsap, MEDIA, MOTION, ScrollTrigger } from "../lib/gsapSetup.ts";
-import type { Artisan, Product } from "../types/index.ts";
+import type { Artisan, Product, UserRole } from "../types/index.ts";
+import { AuthModal } from "./auth/AuthModal.tsx";
 import { BrandMark } from "./ui/BrandMark.tsx";
 import { ThemeToggle, type ThemeMode } from "./ui/ThemeToggle.tsx";
 import { PillButton, SplitHeadline } from "./landing/PalletUI.tsx";
@@ -36,6 +37,11 @@ interface LandingPageProps {
   artisans?: Artisan[];
   theme: ThemeMode;
   onToggleTheme: () => void;
+  selectedRole?: UserRole;
+  onSelectRole?: (role: UserRole) => void;
+  onLogout?: () => void;
+  initialAuthModal?: { mode: "login" | "register"; role?: "seller" | "buyer" | null } | null;
+  onAuthModalClosed?: () => void;
 }
 
 const TILE_COLOR_CLS: Record<TileColor, string> = {
@@ -106,12 +112,39 @@ export function LandingPage({
   artisans = [],
   theme,
   onToggleTheme,
+  selectedRole = "guest",
+  onSelectRole,
+  onLogout,
+  initialAuthModal = null,
+  onAuthModalClosed,
 }: LandingPageProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
   const [activeSection, setActiveSection] = useState("hero");
   const [isScrolled, setIsScrolled] = useState(false);
+  const [authModal, setAuthModal] = useState<{
+    mode: "login" | "register";
+    role?: "seller" | "buyer" | null;
+  } | null>(initialAuthModal);
+
+  useEffect(() => {
+    if (initialAuthModal) {
+      setAuthModal(initialAuthModal);
+    }
+  }, [initialAuthModal]);
+
+  const openAuthModal = (mode: "login" | "register", role: "seller" | "buyer" | null = null) => {
+    setMenuOpen(false);
+    setAuthModal({ mode, role });
+  };
+
+  const closeAuthModal = () => {
+    setAuthModal(null);
+    onAuthModalClosed?.();
+  };
+
+  const isAuthenticated = selectedRole === "seller" || selectedRole === "buyer" || selectedRole === "admin";
 
   const navRef = useRef<HTMLElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -856,22 +889,58 @@ export function LandingPage({
 
             <div className="flex items-center gap-2">
               <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-              <PillButton
-                variant="glass"
-                size="sm"
-                className="hidden sm:inline-flex"
-                onClick={() => onNavigate("/login")}
-              >
-                Log in
-              </PillButton>
-              <PillButton
-                variant="ink"
-                size="sm"
-                className="hidden sm:inline-flex"
-                onClick={() => onNavigate("/register")}
-              >
-                Sign up
-              </PillButton>
+              {isAuthenticated ? (
+                <>
+                  <PillButton
+                    variant="zest"
+                    size="sm"
+                    className="hidden sm:inline-flex"
+                    onClick={() =>
+                      onNavigate(
+                        selectedRole === "buyer"
+                          ? "/buyer/dashboard"
+                          : selectedRole === "admin"
+                            ? "/admin"
+                            : "/seller/dashboard"
+                      )
+                    }
+                  >
+                    {selectedRole === "buyer"
+                      ? "Marketplace"
+                      : selectedRole === "admin"
+                        ? "Admin Console"
+                        : "Open Studio"}
+                  </PillButton>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      className="hidden sm:inline-flex h-9 items-center rounded-full border border-pb-border bg-pb-paper px-3.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist transition-colors cursor-pointer"
+                    >
+                      Log out
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <PillButton
+                    variant="glass"
+                    size="sm"
+                    className="hidden sm:inline-flex"
+                    onClick={() => openAuthModal("login", null)}
+                  >
+                    Log in
+                  </PillButton>
+                  <PillButton
+                    variant="ink"
+                    size="sm"
+                    className="hidden sm:inline-flex"
+                    onClick={() => openAuthModal("register", null)}
+                  >
+                    Sign up
+                  </PillButton>
+                </>
+              )}
               <button
                 type="button"
                 aria-expanded={menuOpen}
@@ -929,28 +998,53 @@ export function LandingPage({
                   );
                 })}
               </ul>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <PillButton
-                  variant="glass"
-                  className="w-full justify-between"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNavigate("/login");
-                  }}
-                >
-                  Log in
-                </PillButton>
-                <PillButton
-                  variant="zest"
-                  className="w-full justify-between"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNavigate("/register");
-                  }}
-                >
-                  Sign up
-                </PillButton>
-              </div>
+              {isAuthenticated ? (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <PillButton
+                    variant="zest"
+                    className="w-full justify-between"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onNavigate(
+                        selectedRole === "buyer"
+                          ? "/buyer/dashboard"
+                          : selectedRole === "admin"
+                            ? "/admin"
+                            : "/seller/dashboard"
+                      );
+                    }}
+                  >
+                    {selectedRole === "buyer" ? "Marketplace" : "Workspace"}
+                  </PillButton>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLogout?.();
+                    }}
+                    className="h-11 w-full rounded-full border border-pb-border bg-pb-paper text-sm font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
+                  >
+                    Log out
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <PillButton
+                    variant="glass"
+                    className="w-full justify-between"
+                    onClick={() => openAuthModal("login", null)}
+                  >
+                    Log in
+                  </PillButton>
+                  <PillButton
+                    variant="zest"
+                    className="w-full justify-between"
+                    onClick={() => openAuthModal("register", null)}
+                  >
+                    Sign up
+                  </PillButton>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -962,7 +1056,7 @@ export function LandingPage({
           ref={heroRef}
           id="hero"
           aria-labelledby="hero-title"
-          className="relative isolate flex min-h-[100svh] items-center justify-center overflow-hidden px-5 pb-20 pt-32 [--u:clamp(1.8rem,3.5vw,3.9rem)]"
+          className="relative isolate flex min-h-[100svh] items-center justify-center overflow-hidden px-5 pb-12 pt-20 [--u:clamp(1.8rem,3.5vw,3.9rem)]"
         >
           <div aria-hidden="true" className="absolute inset-0 -z-10">
             {HERO_TILES.map((tile, i) => {
@@ -1002,21 +1096,14 @@ export function LandingPage({
             })}
           </div>
 
-          <div data-hero-content className="relative z-10 flex max-w-5xl flex-col items-center gap-7 text-center">
-            <p
-              data-hero-fade
-              className="pallet-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-pb-ink shadow-card"
-            >
-              <span aria-hidden="true" className="size-2 rounded-full bg-pb-blush" />
-              Voice-first marketplace for Indian artisans
-            </p>
+          <div data-hero-content className="relative z-10 flex max-w-5xl flex-col items-center gap-5 text-center">
             <SplitHeadline
               as="h1"
               id="hero-title"
               lines={["You will find", "your craft among us"]}
               playOnLoad
               delay={0.3}
-              className="text-[clamp(3rem,9.2vw,8.75rem)]"
+              className="text-[clamp(2.85rem,8.4vw,7.75rem)]"
             />
             <p
               data-hero-fade
@@ -1025,10 +1112,10 @@ export function LandingPage({
               Show your craft, list it with voice-first AI Studio, and connect directly with verified buyers — all in your own language.
             </p>
             <div data-hero-fade className="flex flex-wrap items-center justify-center gap-3">
-              <PillButton variant="zest" onClick={() => onNavigate("/login?role=seller")}>
+              <PillButton variant="zest" onClick={() => openAuthModal("login", "seller")}>
                 Start as Artisan
               </PillButton>
-              <PillButton variant="glass" onClick={() => onNavigate("/login?role=buyer")}>
+              <PillButton variant="glass" onClick={() => openAuthModal("login", "buyer")}>
                 Explore Marketplace
               </PillButton>
             </div>
@@ -1581,12 +1668,12 @@ export function LandingPage({
               <h4 className="mb-4 text-sm font-bold uppercase tracking-wider text-pb-ink">Account</h4>
               <ul className="flex flex-col gap-2.5 text-sm text-pb-ink-muted">
                 <li>
-                  <button type="button" onClick={() => onNavigate("/login")} className="hover:text-pb-ink cursor-pointer">
+                  <button type="button" onClick={() => openAuthModal("login", null)} className="hover:text-pb-ink cursor-pointer">
                     Log in
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => onNavigate("/register")} className="hover:text-pb-ink cursor-pointer">
+                  <button type="button" onClick={() => openAuthModal("register", null)} className="hover:text-pb-ink cursor-pointer">
                     Sign up
                   </button>
                 </li>
@@ -1614,6 +1701,18 @@ export function LandingPage({
           </div>
         </div>
       </footer>
+
+      <AuthModal
+        open={Boolean(authModal)}
+        initialMode={authModal?.mode || "login"}
+        initialRole={authModal?.role ?? null}
+        onClose={closeAuthModal}
+        onAuthenticated={(role, destination) => {
+          onSelectRole?.(role);
+          closeAuthModal();
+          onNavigate(destination);
+        }}
+      />
     </div>
   );
 }

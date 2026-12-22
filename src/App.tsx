@@ -284,10 +284,18 @@ export default function App() {
   const isLandingRoute =
     pathname === "/" ||
     pathname === "/features" ||
-    pathname === "/how-it-works";
+    pathname === "/how-it-works" ||
+    pathname === "/login" ||
+    pathname === "/register";
 
   const renderView = () => {
     if (isLandingRoute) {
+      const initialAuthModal =
+        pathname === "/login"
+          ? { mode: "login" as const, role: authRoleParam }
+          : pathname === "/register"
+            ? { mode: "register" as const, role: authRoleParam }
+            : null;
       return (
         <LandingPage
           onNavigate={navigate}
@@ -295,24 +303,27 @@ export default function App() {
           artisans={artisans}
           theme={theme}
           onToggleTheme={toggleTheme}
+          selectedRole={selectedRole}
+          onSelectRole={handleSelectRole}
+          onLogout={() => {
+            handleSelectRole("guest");
+            navigate("/");
+          }}
+          initialAuthModal={initialAuthModal}
+          onAuthModalClosed={() => {
+            if (pathname === "/login" || pathname === "/register") {
+              navigate("/");
+            }
+          }}
         />
       );
     }
 
     if (
-      pathname === "/login" ||
-      pathname === "/register" ||
       pathname === "/select-role" ||
       pathname === "/onboarding"
     ) {
-      const mode =
-        pathname === "/register"
-          ? "register"
-          : pathname === "/select-role"
-            ? "select-role"
-            : pathname === "/onboarding"
-              ? "onboarding"
-              : "login";
+      const mode = pathname === "/select-role" ? "select-role" : "onboarding";
       return (
         <AuthViews
           mode={mode}
