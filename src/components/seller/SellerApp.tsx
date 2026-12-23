@@ -14,6 +14,7 @@ import {
   Inbox,
   Languages,
   List,
+  Menu,
   MessageSquare,
   Minus,
   Package,
@@ -146,6 +147,9 @@ export function SellerApp(props: SellerAppProps) {
   const [orderSection, setOrderSection] = useState<"enquiries" | "orders">("enquiries");
   const [enquiryTab, setEnquiryTab] = useState<"all" | BuyerInquiry["status"]>("all");
   const [orderStatusTab, setOrderStatusTab] = useState<"all" | MarketplaceOrder["status"]>("all");
+
+  // LHS Sidebar drawer toggle state
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Toast notifications
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -697,124 +701,190 @@ export function SellerApp(props: SellerAppProps) {
   const displayName = activeArtisan.businessName || activeArtisan.name;
 
   return (
-    <div className="seller-root seller-canvas flex">
-      {/* Desktop Sidebar */}
-      <aside className="seller-sidebar hidden lg:flex w-64 shrink-0 flex-col p-4 sticky top-0 h-screen">
-        <button
-          type="button"
-          onClick={() => onNavigate("/")}
-          className="flex items-center gap-2.5 px-2 py-2 mb-5 cursor-pointer text-left"
-          title={s.backToHome}
-        >
-          <BrandMark className="w-8 h-8 shrink-0" />
-          <div className="min-w-0">
-            <span className="seller-display text-base seller-heading block leading-none">KalaSetu</span>
-            <span className="text-[10px] font-semibold uppercase tracking-wider seller-muted">{s.brandTag}</span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenWizard}
-          className="seller-btn-primary w-full min-h-[46px] mb-5 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{s.common.addNewProduct}</span>
-        </button>
-
-        <nav className="space-y-1 flex-1 overflow-y-auto no-scrollbar">
-          {navItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={item.onClick}
-              className={`w-full min-h-[42px] px-3.5 rounded-full flex items-center gap-3 text-sm font-medium cursor-pointer ${
-                item.active ? "seller-nav-item-active" : "seller-nav-item"
-              }`}
-            >
-              {item.icon}
-              <span className="truncate flex-1 text-left">{item.label}</span>
-              {item.badge !== undefined && (
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                    item.active ? "bg-black/15" : "seller-badge-info"
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="pt-4 border-t seller-divider">
+    <div className="seller-root seller-canvas min-h-screen flex flex-col">
+      {/* SEPARATED FULL-WIDTH TOP NAVBAR (matching Buyer side design & theme) */}
+      <header className="sticky top-0 z-30 w-full pallet-glass border-x-0 border-t-0 border-b border-pb-border text-pb-ink">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[61px] flex items-center justify-between gap-4">
+          {/* LHS: Logo */}
           <button
             type="button"
-            onClick={() => onNavigate("/buyer/dashboard")}
-            className="seller-btn-secondary w-full min-h-[40px] px-3 rounded-full text-xs cursor-pointer"
+            onClick={() => onNavigate("/")}
+            className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
+            title={s.backToHome}
           >
-            {s.switchToBuyer}
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-12">
-        {/* Clean Topbar: ONLY Global Language Dropdown + Logged-in Artisan Identity (NO Offline toggle, NO artisan directory dropdown) */}
-        <header className="seller-topbar sticky top-0 z-20 px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => onNavigate("/")}
-              className="lg:hidden shrink-0 cursor-pointer"
-              aria-label={s.backToHome}
-            >
-              <BrandMark className="w-7 h-7" />
-            </button>
-            <div className="min-w-0 hidden sm:block">
-              <p className="text-sm font-bold seller-heading truncate">{displayName}</p>
-              <p className="text-[11px] seller-muted truncate">
-                {activeArtisan.cluster} · {activeArtisan.state}
+            <BrandMark className="w-8 h-8 shrink-0" />
+            <div className="text-left leading-tight">
+              <p className="text-base font-bold text-pb-ink tracking-tight">KalaSetu</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
+                {s.brandTag}
               </p>
             </div>
-          </div>
+          </button>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            {/* Global Language Dropdown (English, Hindi, Gujarati) */}
-            <label className="flex items-center gap-1.5 seller-input px-3 min-h-[40px] rounded-full">
-              <Globe className="w-4 h-4 seller-muted shrink-0" />
+          {/* Middle intentionally kept clean */}
+          <div className="flex-1" />
+
+          {/* RHS: Language + Profile buttons (matching Buyer side theme) */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative flex items-center">
+              <Languages className="w-3.5 h-3.5 text-pb-ink-muted pointer-events-none absolute left-3" />
               <select
                 value={language}
                 onChange={(e) => handleLanguageChange(e.target.value as LanguageCode)}
                 aria-label={s.languageLabel}
-                className="bg-transparent text-xs sm:text-sm font-semibold seller-heading cursor-pointer focus:outline-none pr-1"
+                className="h-9 pl-8 pr-3 rounded-full bg-pb-paper hover:bg-pb-mist border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-pb-zest [&>option]:text-pb-ink [&>option]:bg-pb-paper"
               >
                 {LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
-                    {l.nativeLabel} ({l.englishName})
+                    {l.nativeLabel}
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
 
             <button
               type="button"
               onClick={() => onNavigate("/seller/profile")}
-              className="flex items-center gap-2 rounded-full pl-1 pr-2.5 py-1 seller-btn-secondary cursor-pointer shrink-0"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-paper pl-1.5 pr-3 text-xs font-semibold text-pb-ink shadow-xs transition-colors hover:bg-pb-mist cursor-pointer shrink-0"
               title={s.nav.profile}
             >
               <img
                 src={activeArtisan.avatarUrl}
                 alt={activeArtisan.name}
-                className="w-7 h-7 rounded-full object-cover"
+                className="size-7 rounded-full object-cover"
               />
-              <span className="hidden md:inline text-xs font-semibold seller-heading max-w-[120px] truncate">
+              <span className="hidden md:inline max-w-[116px] truncate">
                 {activeArtisan.name}
               </span>
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
+      {/* BELOW-NAVBAR LHS SIDEBAR TOGGLE STRIP */}
+      <div className="w-full bg-pb-paper/95 backdrop-blur-md border-b border-pb-border shadow-xs">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-14 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-expanded={sidebarOpen}
+            aria-label="Toggle artist menu sidebar"
+            className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-[#0c1a3d] hover:bg-[#1b2f63] text-white text-sm font-semibold shrink-0 transition-colors cursor-pointer shadow-xs"
+          >
+            <Menu className="size-4" />
+            <span>Menu</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenWizard}
+            className="seller-btn-primary h-9 px-4 rounded-full text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{s.common.addNewProduct}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* LHS Slide-Over Sidebar Drawer */}
+      <div
+        className={`fixed inset-0 z-50 transition-opacity duration-300 ${
+          sidebarOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        aria-hidden={!sidebarOpen}
+      >
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="absolute inset-0 bg-[#0c1a3d]/45 backdrop-blur-md"
+        />
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label="Artist workspace menu"
+          className={`relative flex h-full w-[300px] max-w-[85vw] flex-col rounded-r-3xl bg-pb-paper text-pb-ink shadow-float transition-transform duration-300 ease-out ${
+            sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3 rounded-tr-3xl bg-[#0c1a3d] px-5 py-4 text-white">
+            <div className="flex items-center gap-2.5">
+              <Menu className="size-5 text-pb-zest" />
+              <span className="text-base font-bold tracking-tight">KalaSetu Studio</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+              className="grid size-8 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+
+          <div className="p-4 flex-1 flex flex-col overflow-y-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarOpen(false);
+                onOpenWizard();
+              }}
+              className="seller-btn-primary w-full min-h-[44px] mb-4 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{s.common.addNewProduct}</span>
+            </button>
+
+            <nav className="space-y-1 flex-1">
+              {navItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    item.onClick();
+                  }}
+                  className={`w-full min-h-[42px] px-3.5 rounded-full flex items-center gap-3 text-sm font-medium cursor-pointer transition-colors ${
+                    item.active
+                      ? "bg-pb-ink text-pb-paper font-semibold"
+                      : "text-pb-ink hover:bg-pb-mist"
+                  }`}
+                >
+                  <span className={item.active ? "text-pb-zest" : "text-pb-ink-muted"}>
+                    {item.icon}
+                  </span>
+                  <span className="truncate flex-1 text-left">{item.label}</span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                        item.active
+                          ? "bg-pb-zest text-[#0c1a3d]"
+                          : "bg-pb-mist text-pb-ink"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            <div className="pt-4 mt-4 border-t border-pb-border">
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  onNavigate("/buyer/dashboard");
+                }}
+                className="w-full h-10 px-4 rounded-full border border-pb-border bg-pb-mist/60 hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer transition-colors"
+              >
+                {s.switchToBuyer}
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-12">
         <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
           {/* Global toast */}
           {toast && (

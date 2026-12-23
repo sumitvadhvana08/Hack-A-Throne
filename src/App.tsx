@@ -224,8 +224,28 @@ export default function App() {
     };
   }, [authLoading, authUser?.id, authRole]);
 
+  const fallbackArtisan: Artisan = {
+    id: String(authUser?.id || "artisan-demo"),
+    name: authUser?.fullName || authUser?.email || "Artisan Studio",
+    businessName: authUser?.fullName ? `${authUser.fullName} Crafts` : "Artisan Studio",
+    cluster: "Craft Cluster",
+    state: "India",
+    craftFocus: "textile",
+    phoneMasked: "+91 ••••• •••••",
+    preferredLanguage: language,
+    verifiedGI: false,
+    verifiedStatus: "pending",
+    onboardedAt: new Date().toISOString().slice(0, 10),
+    monthlyRevenue: 0,
+    completedOrders: 0,
+    activeListings: 0,
+    productionCapacity: "Standard batch",
+    bio: "Welcome to your KalaSetu Artisan Studio.",
+    avatarUrl: "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
+  };
+
   const activeArtisan =
-    artisans.find((a) => a.id === activeArtisanId) || artisans[0];
+    artisans.find((a) => a.id === activeArtisanId) || artisans[0] || fallbackArtisan;
 
   const handleArtisanUpdated = useCallback((updated: Artisan) => {
     setArtisans((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));

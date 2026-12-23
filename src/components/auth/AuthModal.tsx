@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Building2, Loader2, Mail, Store, User, X } from "lucide-react";
+import { Building2, Eye, EyeOff, Loader2, Lock, Mail, Store, User, X } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { authApi } from "../../lib/authApi.ts";
 import type { UserRole } from "../../types/index.ts";
 import { BrandMark } from "../ui/BrandMark.tsx";
