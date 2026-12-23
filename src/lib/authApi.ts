@@ -1,0 +1,162 @@
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
+).replace(/\/+$/, "");
+
+const TOKEN_STORAGE_KEY = "kalasetu_access_token";
+
+export type BackendAuthRole = "SELLER" | "BUYER" | "ADMIN";
+export type BackendAuthProvider = "GOOGLE" | "EMAIL_OTP" | "BOTH";
+
+export interface AuthUser {
+  id: number;
+  fullName: string | null;
+  email: string;
+  profilePictureUrl: string | null;
+  role: BackendAuthRole | null;
+  authProvider: BackendAuthProvider;
+  emailVerified: boolean;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresInMs: number;
+  needsRoleSelection: boolean;
+  user: AuthUser;
+}
+
+export interface ApiMessageResponse {
+  success: boolean;
+  message: string;
+  cooldownSeconds?: number;
+  timestamp: string;
+}
+
+export function getAccessToken(): string | null {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAccessToken(token: string): void {
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearAuthSession(): void {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function authFetch<T>(
+  path: string,
+  options?: RequestInit,
+  includeAuth = true
+): Promise<T> {
+  const token = includeAuth ? getAccessToken() : null;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options?.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(
+      (data as { message?: string }).message || `Request failed (${res.status})`
+    ) as Error & { status?: number; retryAfterSeconds?: number };
+    err.status = res.status;
+    err.retryAfterSeconds = (data as { retryAfterSeconds?: number }).retryAfterSeconds;
+    throw err;
+  }
+  return data as T;
+}
+
+export const authApi = {
+  baseUrl: API_BASE_URL,
+
+  getGoogleAuthUrl: (role?: "seller" | "buyer" | null) => {
+    const query = role ? `?role=${role}` : "";
+    return `${API_BASE_URL}/oauth2/authorization/google${query}`;
+  },
+
+  sendOtp: (payload: { email: string; role?: "SELLER" | "BUYER"; fullName?: string }) =>
+    authFetch<ApiMessageResponse>(
+      "/api/auth/otp/send",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      false
+    ),
+
+  resendOtp: (payload: { email: string; role?: "SELLER" | "BUYER"; fullName?: string }) =>
+    authFetch<ApiMessageResponse>(
+      "/api/auth/otp/resend",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      false
+    ),
+
+  verifyOtp: async (payload: {
+    email: string;
+    otp: string;
+    role?: "SELLER" | "BUYER";
+    fullName?: string;
+  }) => {
+    const res = await authFetch<AuthResponse>(
+      "/api/auth/otp/verify",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      false
+    );
+    setAccessToken(res.accessToken);
+    return res;
+  },
+
+  exchangeOAuthCode: async (code: string) => {
+    const res = await authFetch<AuthResponse>(
+      "/api/auth/oauth2/exchange",
+      {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      },
+      false
+    );
+    setAccessToken(res.accessToken);
+    return res;
+  },
+
+  selectRole: async (role: "SELLER" | "BUYER") => {
+    const res = await authFetch<AuthResponse>("/api/auth/role", {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    });
+    setAccessToken(res.accessToken);
+    return res;
+  },
+
+  getMe: () => authFetch<AuthUser>("/api/auth/me"),
+};

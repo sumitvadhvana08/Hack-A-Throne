@@ -1,0 +1,85 @@
+{
+  "info": {
+    "name": "KalaSetu Phase 1 Auth API",
+    "description": "Google OAuth2 (single-use code exchange) and Email OTP authentication endpoints for KalaSetu Spring Boot backend.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "oauthCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Send Email OTP",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user@example.com\",\n  \"role\": \"SELLER\",\n  \"fullName\": \"Meera Devi\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/otp/send"
+      }
+    },
+    {
+      "name": "Resend Email OTP",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user@example.com\",\n  \"role\": \"SELLER\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/otp/resend"
+      }
+    },
+    {
+      "name": "Verify Email OTP",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user@example.com\",\n  \"otp\": \"123456\",\n  \"role\": \"SELLER\",\n  \"fullName\": \"Meera Devi\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/otp/verify"
+      }
+    },
+    {
+      "name": "Exchange Google OAuth2 One-Time Code",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"{{oauthCode}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/oauth2/exchange"
+      }
+    },
+    {
+      "name": "Get Authenticated User (/me)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/auth/me"
+      }
+    },
+    {
+      "name": "Select User Role (SELLER or BUYER)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"role\": \"BUYER\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/role"
+      }
+    }
+  ]
+}

@@ -1,40 +1,21 @@
 import { useEffect, useState } from "react";
-import {
-  Building2,
-  Eye,
-  EyeOff,
-  Lock,
-  Mail,
-  MapPin,
-  Store,
-  User,
-  X,
-} from "lucide-react";
+import { Building2, Loader2, Mail, Store, User, X } from "lucide-react";
+import { authApi } from "../../lib/authApi.ts";
 import type { UserRole } from "../../types/index.ts";
 import { BrandMark } from "../ui/BrandMark.tsx";
 import { PillButton } from "../landing/PalletUI.tsx";
 
-const DEMO_OTP = "123456";
-
-const DEMO_DEFAULTS = {
+const ROLE_META = {
   seller: {
-    name: "Meera Devi",
-    email: "meera@varanasilooms.in",
-    password: "KalaSetu#Artisan2026!",
-    detail: "Varanasi, Uttar Pradesh",
-    detailLabel: "Craft cluster / town",
-    shortLabel: "Artisan",
+    apiRole: "SELLER" as const,
     badge: "Artisan Studio",
+    shortLabel: "Artisan",
     destination: "/seller/dashboard",
   },
   buyer: {
-    name: "Ananya Verma",
-    email: "ananya@bazaarcollective.in",
-    password: "KalaSetu#Buyer2026!",
-    detail: "Bazaar Collective Sourcing",
-    detailLabel: "Business name",
-    shortLabel: "Buyer",
+    apiRole: "BUYER" as const,
     badge: "Buyer Marketplace",
+    shortLabel: "Buyer",
     destination: "/buyer/dashboard",
   },
 } as const;
@@ -81,47 +62,35 @@ export function AuthModal({
   const [accountRole, setAccountRole] = useState<"seller" | "buyer">(
     initialRole || "seller"
   );
-  const [fullName, setFullName] = useState<string>(
-    DEMO_DEFAULTS[initialRole || "seller"].name
-  );
-  const [email, setEmail] = useState<string>(
-    DEMO_DEFAULTS[initialRole || "seller"].email
-  );
-  const [password, setPassword] = useState<string>(
-    DEMO_DEFAULTS[initialRole || "seller"].password
-  );
-  const [confirmPassword, setConfirmPassword] = useState<string>(
-    DEMO_DEFAULTS[initialRole || "seller"].password
-  );
-  const [extraField, setExtraField] = useState<string>(
-    DEMO_DEFAULTS[initialRole || "seller"].detail
-  );
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
 
-  // Sync mode & role when modal opens
   useEffect(() => {
     if (!open) return;
-    const role: "seller" | "buyer" = initialRole || "seller";
     setMode(initialMode);
-    setAccountRole(role);
-    setFullName(DEMO_DEFAULTS[role].name);
-    setEmail(DEMO_DEFAULTS[role].email);
-    setPassword(DEMO_DEFAULTS[role].password);
-    setConfirmPassword(DEMO_DEFAULTS[role].password);
-    setExtraField(DEMO_DEFAULTS[role].detail);
-    setShowPassword(false);
+    setAccountRole(initialRole || "seller");
     setOtpStep(false);
     setOtpCode("");
-    setOtpNotice(null);
+    setNoticeMsg(null);
     setErrMsg(null);
+    setLoading(false);
+    setCooldown(0);
   }, [open, initialMode, initialRole]);
 
-  // Lock body scroll & close on Escape
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -138,18 +107,10 @@ export function AuthModal({
 
   if (!open) return null;
 
-  const activeMeta = DEMO_DEFAULTS[accountRole];
+  const activeMeta = ROLE_META[accountRole];
 
   function handleRoleChange(role: "seller" | "buyer") {
     setAccountRole(role);
-    setFullName(DEMO_DEFAULTS[role].name);
-    setEmail(DEMO_DEFAULTS[role].email);
-    setPassword(DEMO_DEFAULTS[role].password);
-    setConfirmPassword(DEMO_DEFAULTS[role].password);
-    setExtraField(DEMO_DEFAULTS[role].detail);
-    setOtpStep(false);
-    setOtpCode("");
-    setOtpNotice(null);
     setErrMsg(null);
   }
 
@@ -157,49 +118,102 @@ export function AuthModal({
     setMode(nextMode);
     setOtpStep(false);
     setOtpCode("");
-    setOtpNotice(null);
+    setNoticeMsg(null);
     setErrMsg(null);
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setErrMsg(null);
+    setNoticeMsg(null);
 
-    if (!email.trim() || !password.trim()) {
-      setErrMsg("Please enter your email and password.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrMsg("Please enter a valid email address.");
       return;
     }
 
-    if (mode === "register") {
-      if (!fullName.trim()) {
-        setErrMsg("Please enter your full name.");
-        return;
-      }
-      if (password !== confirmPassword) {
-        setErrMsg("Passwords do not match.");
-        return;
-      }
+    setLoading(true);
+    try {
+      const res = await authApi.sendOtp({
+        email: normalizedEmail,
+        role: activeMeta.apiRole,
+        fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
+      });
       setOtpStep(true);
-      setOtpCode(DEMO_OTP);
-      setOtpNotice(`Demo OTP ${DEMO_OTP} sent to ${email.trim()}.`);
-      return;
+      setCooldown(res.cooldownSeconds || 60);
+      setNoticeMsg(res.message || "A 6-digit verification code has been sent to your email.");
+    } catch (err) {
+      const typed = err as Error & { retryAfterSeconds?: number };
+      if (typed.retryAfterSeconds) {
+        setCooldown(typed.retryAfterSeconds);
+      }
+      setErrMsg(typed.message || "Could not send verification code. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    onAuthenticated(accountRole, activeMeta.destination);
   }
 
-  function handleVerifyOtp(e: React.FormEvent) {
+  async function handleResendOtp() {
+    if (cooldown > 0 || loading) return;
+    setErrMsg(null);
+    setNoticeMsg(null);
+    setLoading(true);
+    try {
+      const res = await authApi.resendOtp({
+        email: email.trim().toLowerCase(),
+        role: activeMeta.apiRole,
+        fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
+      });
+      setCooldown(res.cooldownSeconds || 60);
+      setNoticeMsg(res.message || "A new 6-digit code has been sent to your email.");
+    } catch (err) {
+      const typed = err as Error & { retryAfterSeconds?: number };
+      if (typed.retryAfterSeconds) {
+        setCooldown(typed.retryAfterSeconds);
+      }
+      setErrMsg(typed.message || "Unable to resend verification code.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setErrMsg(null);
-    if (otpCode.trim() !== DEMO_OTP) {
-      setErrMsg(`Invalid OTP. Please enter ${DEMO_OTP}.`);
+
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setErrMsg("Please enter the 6-digit verification code.");
       return;
     }
-    onAuthenticated(accountRole, activeMeta.destination);
+
+    setLoading(true);
+    try {
+      const res = await authApi.verifyOtp({
+        email: email.trim().toLowerCase(),
+        otp: otpCode.trim(),
+        role: activeMeta.apiRole,
+        fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
+      });
+
+      if (res.user.role === "BUYER") {
+        onAuthenticated("buyer", "/buyer/dashboard");
+      } else if (res.user.role === "ADMIN") {
+        onAuthenticated("admin", "/admin");
+      } else {
+        onAuthenticated("seller", "/seller/dashboard");
+      }
+    } catch (err) {
+      setErrMsg(
+        err instanceof Error ? err.message : "Invalid or expired verification code."
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function handleGoogleSignup() {
-    onAuthenticated(accountRole, activeMeta.destination);
+  function handleContinueWithGoogle() {
+    window.location.href = authApi.getGoogleAuthUrl(accountRole);
   }
 
   return (
@@ -209,15 +223,12 @@ export function AuthModal({
       aria-labelledby="auth-modal-title"
       className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
     >
-      {/* Blurred Backdrop */}
       <div
         onClick={onClose}
         className="absolute inset-0 bg-[#0c1a3d]/45 backdrop-blur-md"
       />
 
-      {/* Compact No-Scrollbar Card — consistent size across Login & Signup */}
-      <div className="relative z-10 flex w-full max-w-[440px] min-h-[515px] flex-col justify-between rounded-[2rem] border border-pb-border bg-pb-paper/95 p-5 text-pb-ink shadow-float backdrop-blur-xl sm:px-7 sm:py-5">
-        {/* Close Button */}
+      <div className="relative z-10 flex w-full max-w-[440px] flex-col justify-between gap-4 rounded-[2rem] border border-pb-border bg-pb-paper/95 p-5 text-pb-ink shadow-float backdrop-blur-xl sm:px-7 sm:py-6">
         <button
           type="button"
           onClick={onClose}
@@ -249,18 +260,16 @@ export function AuthModal({
             id="auth-modal-title"
             className="display-pb mt-1 text-2xl sm:text-[1.75rem] text-pb-ink"
           >
-            {mode === "login"
-              ? "Log in"
-              : otpStep
-                ? "Verify email"
+            {otpStep
+              ? "Verify email"
+              : mode === "login"
+                ? "Sign in"
                 : "Create account"}
           </h2>
           <p className="text-xs text-pb-ink-muted">
-            {mode === "login"
-              ? "Choose Artisan or Buyer and enter your workspace."
-              : otpStep
-                ? "Enter the 6-digit demo OTP sent to your email."
-                : "Join KalaSetu as an Artisan or a Buyer."}
+            {otpStep
+              ? `Enter the 6-digit code sent to ${email.trim()}.`
+              : "Continue with Google or a secure 6-digit email OTP."}
           </p>
         </div>
 
@@ -269,7 +278,7 @@ export function AuthModal({
           <div
             role="radiogroup"
             aria-label="Account type"
-            className="mt-3.5 grid grid-cols-2 gap-2"
+            className="grid grid-cols-2 gap-2"
           >
             <button
               type="button"
@@ -348,30 +357,30 @@ export function AuthModal({
         {errMsg && (
           <div
             role="alert"
-            className="mt-3 rounded-xl border border-pb-tangerine/40 bg-pb-tangerine/15 px-3 py-2 text-xs font-medium text-pb-ink"
+            className="rounded-xl border border-pb-tangerine/40 bg-pb-tangerine/15 px-3 py-2 text-xs font-medium text-pb-ink"
           >
             {errMsg}
           </div>
         )}
 
-        {/* Signup OTP Verification Step */}
-        {mode === "register" && otpStep ? (
-          <form onSubmit={handleVerifyOtp} className="mt-4 flex flex-col gap-3">
-            {otpNotice && (
-              <div className="rounded-xl border border-pb-zest/60 bg-pb-zest/20 px-3 py-2 text-xs font-medium text-pb-ink">
-                {otpNotice}
-              </div>
-            )}
+        {noticeMsg && (
+          <div className="rounded-xl border border-pb-zest/60 bg-pb-zest/20 px-3 py-2 text-xs font-medium text-pb-ink">
+            {noticeMsg}
+          </div>
+        )}
 
+        {otpStep ? (
+          <form onSubmit={handleVerifyOtp} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
               <span>6-digit email OTP</span>
               <input
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
+                autoFocus
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                placeholder="123456"
+                placeholder="••••••"
                 className="h-12 w-full rounded-full border border-pb-border bg-pb-mist px-4 text-center font-mono text-lg font-bold tracking-[0.4em] text-pb-ink focus:border-pb-ink focus:outline-none"
               />
             </label>
@@ -382,21 +391,19 @@ export function AuthModal({
                 onClick={() => {
                   setOtpStep(false);
                   setErrMsg(null);
+                  setNoticeMsg(null);
                 }}
                 className="font-semibold text-pb-ink-muted hover:text-pb-ink cursor-pointer"
               >
-                ← Edit details
+                ← Change email
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setOtpCode(DEMO_OTP);
-                  setErrMsg(null);
-                  setOtpNotice(`New demo OTP ${DEMO_OTP} resent to ${email.trim()}.`);
-                }}
-                className="font-semibold text-pb-ink hover:underline cursor-pointer"
+                disabled={cooldown > 0 || loading}
+                onClick={handleResendOtp}
+                className="font-semibold text-pb-ink hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Resend OTP
+                {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
               </button>
             </div>
 
@@ -406,13 +413,36 @@ export function AuthModal({
               size="sm"
               className="mt-1 w-full justify-between"
             >
-              Verify OTP &amp; Continue
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Verifying...
+                </span>
+              ) : (
+                "Verify OTP & Continue"
+              )}
             </PillButton>
           </form>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-3.5 flex flex-col gap-2.5">
-            {mode === "register" && (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="flex flex-col gap-3">
+            {/* Google OAuth2 */}
+            <button
+              type="button"
+              onClick={handleContinueWithGoogle}
+              className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-pb-border bg-pb-paper text-xs font-semibold text-pb-ink shadow-sm transition-colors hover:bg-pb-mist cursor-pointer"
+            >
+              <GoogleIcon />
+              Continue with Google
+            </button>
+
+            <div className="flex items-center gap-3 text-[11px] text-pb-ink-muted">
+              <span className="h-px flex-1 bg-pb-border" />
+              <span>or with email OTP</span>
+              <span className="h-px flex-1 bg-pb-border" />
+            </div>
+
+            <form onSubmit={handleSendOtp} className="flex flex-col gap-2.5">
+              {mode === "register" && (
                 <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
                   <span>Full name</span>
                   <div className="relative">
@@ -421,165 +451,57 @@ export function AuthModal({
                       type="text"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder={activeMeta.name}
-                      className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-3 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
-                    />
-                  </div>
-                </label>
-
-                <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
-                  <span>{activeMeta.detailLabel}</span>
-                  <div className="relative">
-                    <MapPin className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-pb-ink-muted" />
-                    <input
-                      type="text"
-                      value={extraField}
-                      onChange={(e) => setExtraField(e.target.value)}
-                      placeholder={activeMeta.detail}
-                      className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-3 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
-                    />
-                  </div>
-                </label>
-              </div>
-            )}
-
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
-              <span>Email address</span>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-pb-ink-muted" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={activeMeta.email}
-                  className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-4 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
-                />
-              </div>
-            </label>
-
-            <div
-              className={
-                mode === "register" ? "grid grid-cols-1 gap-2.5 sm:grid-cols-2" : ""
-              }
-            >
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
-                <span>Password</span>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-pb-ink-muted" />
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
-                    className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-9 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((p) => !p)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-pb-ink-muted hover:text-pb-ink cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="size-3.5" />
-                    ) : (
-                      <Eye className="size-3.5" />
-                    )}
-                  </button>
-                </div>
-              </label>
-
-              {mode === "register" && (
-                <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
-                  <span>Confirm password</span>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-pb-ink-muted" />
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Confirm"
+                      placeholder={accountRole === "seller" ? "Meera Devi" : "Ananya Verma"}
                       className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-3 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
                     />
                   </div>
                 </label>
               )}
-            </div>
 
-            {mode === "login" && (
-              <div className="flex items-center justify-between px-1 pt-0.5 text-[11px]">
-                <label className="inline-flex items-center gap-1.5 text-pb-ink-muted cursor-pointer">
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
+                <span>Email address</span>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-pb-ink-muted" />
                   <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="size-3.5 rounded accent-[#0c1a3d] cursor-pointer"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-3 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
                   />
-                  <span>Keep me signed in</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setErrMsg("Password reset is unavailable in this UI demo.")
-                  }
-                  className="font-semibold text-pb-ink hover:underline cursor-pointer"
-                >
-                  Forgot password?
-                </button>
-              </div>
-            )}
+                </div>
+              </label>
 
-            <PillButton
-              type="submit"
-              variant={accountRole === "seller" ? "zest" : "tangerine"}
-              size="sm"
-              className="mt-1.5 w-full justify-between"
-            >
-              {mode === "login"
-                ? `Log in as ${activeMeta.shortLabel}`
-                : "Send Email OTP"}
-            </PillButton>
-
-            {/* Continue / Sign up with Google */}
-            <div className="my-0.5 flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
-              <span className="h-px flex-1 bg-pb-border" />
-              <span>or</span>
-              <span className="h-px flex-1 bg-pb-border" />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleSignup}
-              className="flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-pb-border bg-pb-paper text-xs font-semibold text-pb-ink shadow-xs transition-colors hover:bg-pb-mist cursor-pointer"
-            >
-              <GoogleIcon />
-              <span>
-                {mode === "login" ? "Continue with Google" : "Sign up with Google"}
-              </span>
-            </button>
-          </form>
+              <PillButton
+                type="submit"
+                variant={accountRole === "seller" ? "zest" : "tangerine"}
+                size="sm"
+                className="mt-1 w-full justify-between"
+              >
+                {loading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Sending code...
+                  </span>
+                ) : (
+                  "Continue with Email OTP"
+                )}
+              </PillButton>
+            </form>
+          </div>
         )}
 
-        {/* Footer Switch */}
-        <div className="mt-4 flex flex-col gap-2 border-t border-pb-border pt-3 text-center text-xs text-pb-ink-muted">
-          <p>
-            {mode === "login" ? "New to KalaSetu? " : "Already have an account? "}
-            <button
-              type="button"
-              onClick={() => handleModeSwitch(mode === "login" ? "register" : "login")}
-              className="font-bold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-4 hover:opacity-80 cursor-pointer"
-            >
-              {mode === "login" ? "Sign up" : "Log in"}
-            </button>
-          </p>
-          {accountRole === "buyer" && (
-            <button
-              type="button"
-              onClick={() => onAuthenticated("guest", "/buyer/dashboard")}
-              className="text-[11px] font-semibold text-pb-ink-muted hover:text-pb-ink transition-colors cursor-pointer"
-            >
-              Skip for now — browse marketplace →
-            </button>
-          )}
+        {/* Mode Switch */}
+        <div className="border-t border-pb-border pt-3 text-center text-xs text-pb-ink-muted">
+          {mode === "login" ? "New to KalaSetu?" : "Already have an account?"}{" "}
+          <button
+            type="button"
+            onClick={() => handleModeSwitch(mode === "login" ? "register" : "login")}
+            className="font-bold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-4 hover:opacity-80 cursor-pointer"
+          >
+            {mode === "login" ? "Create account" : "Sign in"}
+          </button>
         </div>
       </div>
     </div>

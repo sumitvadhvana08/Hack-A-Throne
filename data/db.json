@@ -11,9 +11,15 @@
       "verifiedGI": true,
       "verifiedStatus": "verified",
       "onboardedAt": "2026-10-12",
+<<<<<<< HEAD
+      "monthlyRevenue": 125153,
+      "completedOrders": 16,
+      "activeListings": 3,
+=======
       "monthlyRevenue": 139295,
       "completedOrders": 17,
       "activeListings": 4,
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
       "productionCapacity": "40–60 sarees / month",
       "bio": "Third-generation handloom weaver specializing in deep-indigo mulberry silk sarees and fine antique zari borders woven on wooden pit looms.",
       "avatarUrl": "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
@@ -270,9 +276,15 @@
       "status": "published",
       "dataOrigin": "simulated_seed",
       "createdAt": "2026-12-02T09:30:00Z",
+<<<<<<< HEAD
+      "updatedAt": "2026-12-18T11:20:00Z",
+      "views": 185,
+      "inquiriesCount": 3,
+=======
       "updatedAt": "2026-12-23T05:48:21.157Z",
       "views": 184,
       "inquiriesCount": 2,
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
       "sourceLanguage": "hi",
       "voiceTranscript": "यह गहरे नीले रंग की शुद्ध बनारसी सिल्क साड़ी है, इस पर सुनहरी जरी का बॉर्डर हाथ से बुना गया है।",
       "pricingReason": "Similar Banarasi silk sarees in our illustrative seed catalog range between ₹6,800 and ₹8,400."
@@ -614,15 +626,58 @@
   ],
   "inquiries": [
     {
+<<<<<<< HEAD
+      "id": "inq-1797947415751",
+      "productId": "prod-banarasi-01",
+      "productTitle": "Handwoven Indigo & Antique Gold Banarasi Silk Saree",
+      "productImage": "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
+=======
       "id": "inq-1798006971445",
       "productId": "prod-wood-01",
       "productTitle": "Hand-Carved Rosewood Jali Lattice Elephant Sculpture",
       "productImage": "/src/assets/images/craft_wooden_elephant_1797765149498.jpg",
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
       "artisanId": "art-lakshmi",
       "artisanName": "Lakshmi Devi",
       "buyerName": "Vikramaditya Rao",
       "organization": "Deccan Craft Retailers",
       "buyerType": "b2b_retailer",
+<<<<<<< HEAD
+      "quantity": 1,
+      "offeredPricePerUnit": 7003,
+      "deliveryLocation": "Hyderabad, Telangana",
+      "requiredByDate": "2027-01-25",
+      "message": "We are interested in sourcing 10 units of Handwoven Indigo & Antique Gold Banarasi Silk Saree for Deccan Craft Retailers. Please confirm lead time and export-safe packaging.",
+      "status": "accepted",
+      "history": [
+        {
+          "at": "2026-12-22T13:50:15.751Z",
+          "actor": "buyer",
+          "action": "Submitted bulk quotation request",
+          "pricePerUnit": 7003,
+          "note": "We are interested in sourcing 10 units of Handwoven Indigo & Antique Gold Banarasi Silk Saree for Deccan Craft Retailers. Please confirm lead time and export-safe packaging."
+        },
+        {
+          "at": "2026-12-22T13:51:27.864Z",
+          "actor": "seller",
+          "action": "Seller sent counter-offer",
+          "pricePerUnit": 7353,
+          "note": "Can fulfill at ₹7,353/unit in 12 days."
+        },
+        {
+          "at": "2026-12-22T14:00:22.092Z",
+          "actor": "buyer",
+          "action": "Buyer accepted counter-offer",
+          "pricePerUnit": 7003,
+          "note": "Accepted counter-offer of ₹7353/unit."
+        }
+      ],
+      "createdAt": "2026-12-22T13:50:15.751Z",
+      "updatedAt": "2026-12-22T14:00:22.092Z",
+      "artisanResponse": "Accepted counter-offer of ₹7353/unit.",
+      "counterPricePerUnit": 7353,
+      "productionTimelineDays": 12
+=======
       "quantity": 7,
       "offeredPricePerUnit": 1770,
       "deliveryLocation": "Hyderabad, Telangana",
@@ -766,6 +821,7 @@
       ],
       "createdAt": "2026-12-21T18:29:23.554Z",
       "updatedAt": "2026-12-21T18:29:23.554Z"
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
     },
     {
       "id": "inq-101",
@@ -885,6 +941,24 @@
   ],
   "orders": [
     {
+<<<<<<< HEAD
+      "id": "ord-1797948022092",
+      "orderNumber": "KS-ORD-1415",
+      "inquiryId": "inq-1797947415751",
+      "productId": "prod-banarasi-01",
+      "productTitle": "Handwoven Indigo & Antique Gold Banarasi Silk Saree",
+      "productImage": "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
+      "artisanId": "art-lakshmi",
+      "artisanName": "Lakshmi Devi",
+      "buyerOrganization": "Deccan Craft Retailers",
+      "quantity": 1,
+      "unitPrice": 7353,
+      "totalAmount": 7353,
+      "deliveryLocation": "Hyderabad, Telangana",
+      "status": "confirmed",
+      "createdAt": "2026-12-22T14:00:22.092Z",
+      "updatedAt": "2026-12-22T14:00:22.092Z"
+=======
       "id": "ord-1798007145104",
       "orderNumber": "KS-ORD-8210",
       "inquiryId": "inq-1798006971445",
@@ -919,6 +993,7 @@
       "status": "completed",
       "createdAt": "2026-12-23T06:19:11.821Z",
       "updatedAt": "2026-12-23T06:20:19.560Z"
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
     },
     {
       "id": "ord-1797863928531",
@@ -1068,11 +1143,23 @@
   ],
   "notifications": [
     {
+<<<<<<< HEAD
+      "id": "notif-1797947415752",
+=======
       "id": "notif-1798006971445",
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
       "artisanId": "art-lakshmi",
       "type": "inquiry",
       "titleKey": "newInquiry",
       "messages": {
+<<<<<<< HEAD
+        "en": "Deccan Craft Retailers requested 1 units of \"Handwoven Indigo & Antique Gold Banarasi Silk Saree\" at ₹7,003.",
+        "hi": "Deccan Craft Retailers ने \"Handwoven Indigo & Antique Gold Banarasi Silk Saree\" की 1 इकाइयाँ ₹7,003 प्रति पीस में माँगी हैं।",
+        "gu": "Deccan Craft Retailers એ \"Handwoven Indigo & Antique Gold Banarasi Silk Saree\" ના 1 નંગ ₹7,003 ભાવે માંગ્યા છે."
+      },
+      "read": false,
+      "createdAt": "2026-12-22T13:50:15.885Z"
+=======
         "en": "Deccan Craft Retailers requested 7 units of \"Hand-Carved Rosewood Jali Lattice Elephant Sculpture\" at ₹1,770.",
         "hi": "Deccan Craft Retailers ने \"Hand-Carved Rosewood Jali Lattice Elephant Sculpture\" की 7 इकाइयाँ ₹1,770 प्रति पीस में माँगी हैं।",
         "gu": "Deccan Craft Retailers એ \"Hand-Carved Rosewood Jali Lattice Elephant Sculpture\" ના 7 નંગ ₹1,770 ભાવે માંગ્યા છે."
@@ -1121,6 +1208,7 @@
       },
       "read": false,
       "createdAt": "2026-12-21T18:29:23.558Z"
+>>>>>>> e43c5642f6148e766629db882b2d1fe35250355c
     },
     {
       "id": "notif-01",
