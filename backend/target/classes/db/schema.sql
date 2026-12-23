@@ -16,10 +16,11 @@ CREATE TABLE IF NOT EXISTS users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(120) NULL,
     email VARCHAR(191) NOT NULL,
+    password_hash VARCHAR(255) NULL,
     google_id VARCHAR(128) NULL,
     profile_picture_url VARCHAR(512) NULL,
     role ENUM('SELLER', 'BUYER', 'ADMIN') NULL,
-    auth_provider ENUM('GOOGLE', 'EMAIL_OTP', 'BOTH') NOT NULL,
+    auth_provider ENUM('GOOGLE', 'EMAIL_OTP', 'LOCAL', 'BOTH') NOT NULL,
     email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -31,12 +32,13 @@ CREATE TABLE IF NOT EXISTS users (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 2. Email OTPs (Phase 1: hashed single-use codes)
+-- 2. Email OTPs (Phase 1 & 2: hashed single-use codes)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS email_otps (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(191) NOT NULL,
     otp_hash VARCHAR(255) NOT NULL,
+    purpose ENUM('REGISTER_VERIFY', 'LOGIN_VERIFY') NULL,
     expires_at TIMESTAMP NOT NULL,
     attempts INT NOT NULL DEFAULT 0,
     verified BOOLEAN NOT NULL DEFAULT FALSE,

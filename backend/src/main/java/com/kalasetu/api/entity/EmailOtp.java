@@ -1,7 +1,10 @@
 package com.kalasetu.api.entity;
 
+import com.kalasetu.api.enums.OtpPurpose;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -44,6 +47,10 @@ public class EmailOtp {
 
     @Column(name = "otp_hash", nullable = false, length = 255)
     private String otpHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "purpose", length = 32)
+    private OtpPurpose purpose;
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;

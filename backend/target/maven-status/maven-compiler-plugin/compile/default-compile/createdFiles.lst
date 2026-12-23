@@ -77,6 +77,7 @@ com\kalasetu\api\entity\Artisan$ArtisanBuilder.class
 com\kalasetu\api\controller\DevInquiryController.class
 com\kalasetu\api\dto\BuyerSummaryResponse.class
 com\kalasetu\api\exception\UnauthorizedException.class
+com\kalasetu\api\dto\LoginRequest.class
 com\kalasetu\api\dto\ErrorResponse.class
 com\kalasetu\api\exception\ConflictException.class
 com\kalasetu\api\entity\NewsletterSubscriber.class
@@ -85,6 +86,7 @@ com\kalasetu\api\enums\UserRole.class
 com\kalasetu\api\dto\SendOtpRequest.class
 com\kalasetu\api\entity\MarketplaceOrder.class
 com\kalasetu\api\config\CorsConfig.class
+com\kalasetu\api\enums\OtpPurpose.class
 com\kalasetu\api\entity\QuotationEvent$QuotationEventBuilder.class
 com\kalasetu\api\exception\OtpRateLimitException.class
 com\kalasetu\api\service\GoogleAuthService.class
@@ -100,6 +102,7 @@ com\kalasetu\api\entity\QuotationEvent.class
 com\kalasetu\api\service\ProfileService.class
 com\kalasetu\api\service\PricingService.class
 com\kalasetu\api\service\MarketplaceDtoMapper$2.class
+com\kalasetu\api\dto\RegisterRequest.class
 com\kalasetu\api\config\AuthProperties.class
 com\kalasetu\api\dto\SendMessageRequest.class
 com\kalasetu\api\repository\ArtisanNotificationRepository.class

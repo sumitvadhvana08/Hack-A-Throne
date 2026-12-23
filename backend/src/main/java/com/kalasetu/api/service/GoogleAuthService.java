@@ -77,7 +77,9 @@ public class GoogleAuthService {
             existing.setGoogleId(googleId);
             existing.setEmailVerified(true);
             existing.setAuthProvider(
-                    existing.getAuthProvider() == AuthProvider.EMAIL_OTP ? AuthProvider.BOTH : AuthProvider.GOOGLE
+                    existing.getAuthProvider() == AuthProvider.EMAIL_OTP || existing.getAuthProvider() == AuthProvider.LOCAL
+                            ? AuthProvider.BOTH
+                            : AuthProvider.GOOGLE
             );
             fillMissingProfileFields(existing, fullName, pictureUrl);
             if (existing.getRole() == null && requestedRole != null) {

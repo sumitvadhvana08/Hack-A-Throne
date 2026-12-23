@@ -18,7 +18,9 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\BuyerSummaryResponse.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\CreateInquiryRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\ErrorResponse.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\LoginRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\OAuthExchangeRequest.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\RegisterRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\RespondInquiryRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\SelectRoleRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\SendMessageRequest.java
@@ -43,6 +45,7 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\InquiryStatus.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\LanguageCode.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\OrderStatus.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\OtpPurpose.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\ProductStatus.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\UserRole.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\enums\VerifiedStatus.java

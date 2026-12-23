@@ -3,14 +3,18 @@ package com.kalasetu.api.service;
 import com.kalasetu.api.config.AuthProperties;
 import com.kalasetu.api.dto.ApiMessageResponse;
 import com.kalasetu.api.dto.AuthResponse;
+import com.kalasetu.api.dto.LoginRequest;
+import com.kalasetu.api.dto.RegisterRequest;
 import com.kalasetu.api.dto.SendOtpRequest;
 import com.kalasetu.api.dto.UserResponse;
 import com.kalasetu.api.dto.VerifyOtpRequest;
 import com.kalasetu.api.entity.EmailOtp;
 import com.kalasetu.api.entity.User;
 import com.kalasetu.api.enums.AuthProvider;
+import com.kalasetu.api.enums.OtpPurpose;
 import com.kalasetu.api.enums.UserRole;
 import com.kalasetu.api.exception.BadRequestException;
+import com.kalasetu.api.exception.ConflictException;
 import com.kalasetu.api.exception.OtpRateLimitException;
 import com.kalasetu.api.exception.UnauthorizedException;
 import com.kalasetu.api.repository.EmailOtpRepository;
@@ -48,13 +52,111 @@ public class EmailOtpService {
     private final ProfileService profileService;
 
     @Transactional
+    public java.util.Map<String, Object> register(RegisterRequest request) {
+        String email = normalizeEmail(request.email());
+        validatePublicRole(request.role());
+        if (request.role() == null) {
+            throw new BadRequestException("Role is required (SELLER or BUYER).");
+        }
+
+        Optional<User> existingOpt = userRepository.findByEmailIgnoreCase(email);
+        if (existingOpt.isPresent()) {
+            User existing = existingOpt.get();
+            if (existing.isEmailVerified()) {
+                throw new ConflictException("An account with this email already exists. Please sign in.");
+            }
+            existing.setFullName(request.fullName().trim());
+            existing.setPasswordHash(passwordEncoder.encode(request.password()));
+            existing.setRole(request.role());
+            if (existing.getAuthProvider() == AuthProvider.GOOGLE) {
+                existing.setAuthProvider(AuthProvider.BOTH);
+            } else {
+                existing.setAuthProvider(AuthProvider.LOCAL);
+            }
+            userRepository.save(existing);
+        } else {
+            userRepository.save(User.builder()
+                    .fullName(request.fullName().trim())
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode(request.password()))
+                    .role(request.role())
+                    .authProvider(AuthProvider.LOCAL)
+                    .emailVerified(false)
+                    .enabled(true)
+                    .build());
+        }
+
+        issueAndSendOtp(email, OtpPurpose.REGISTER_VERIFY);
+
+        return java.util.Map.of(
+                "requiresOtp", true,
+                "email", email,
+                "purpose", OtpPurpose.REGISTER_VERIFY.name(),
+                "message", "A 6-digit verification code has been sent to " + email + ".",
+                "cooldownSeconds", authProperties.getOtp().getResendCooldownSeconds()
+        );
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> login(LoginRequest request) {
+        String email = normalizeEmail(request.email());
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new UnauthorizedException("Invalid email or password."));
+
+        if (!user.isEnabled()) {
+            throw new UnauthorizedException("This account has been disabled.");
+        }
+
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw new UnauthorizedException("This account uses Google Sign-In. Please click Continue with Google.");
+        }
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Invalid email or password.");
+        }
+
+        if (!user.isEmailVerified()) {
+            issueAndSendOtp(email, OtpPurpose.LOGIN_VERIFY);
+            return java.util.Map.of(
+                    "requiresOtp", true,
+                    "email", email,
+                    "purpose", OtpPurpose.LOGIN_VERIFY.name(),
+                    "message", "Your email is not verified yet. A fresh 6-digit OTP has been sent to " + email + ".",
+                    "cooldownSeconds", authProperties.getOtp().getResendCooldownSeconds()
+            );
+        }
+
+        if (user.getRole() == UserRole.BUYER) {
+            profileService.ensureBuyerProfile(user);
+        } else if (user.getRole() == UserRole.SELLER) {
+            profileService.ensureArtisanProfile(user);
+        }
+
+        String token = jwtService.generateAccessToken(user);
+        return java.util.Map.of(
+                "requiresOtp", false,
+                "accessToken", token,
+                "tokenType", "Bearer",
+                "expiresInMs", jwtService.getExpirationMs(),
+                "needsRoleSelection", user.getRole() == null,
+                "user", UserResponse.fromEntity(user)
+        );
+    }
+
+    @Transactional
     public ApiMessageResponse sendOtp(SendOtpRequest request) {
         String email = normalizeEmail(request.email());
         validatePublicRole(request.role());
+        issueAndSendOtp(email, OtpPurpose.REGISTER_VERIFY);
 
+        return ApiMessageResponse.okWithCooldown(
+                GENERIC_SENT_MESSAGE,
+                authProperties.getOtp().getResendCooldownSeconds()
+        );
+    }
+
+    private void issueAndSendOtp(String email, OtpPurpose purpose) {
         enforceRateLimitAndCooldown(email);
-
-        // Invalidate any previously issued unused OTPs for this email
         emailOtpRepository.invalidateActiveOtpsForEmail(email);
 
         String otp = generateSixDigitOtp();
@@ -64,6 +166,7 @@ public class EmailOtpService {
         EmailOtp entity = EmailOtp.builder()
                 .email(email)
                 .otpHash(otpHash)
+                .purpose(purpose)
                 .expiresAt(Instant.now().plus(Duration.ofMinutes(expiryMinutes)))
                 .attempts(0)
                 .verified(false)
@@ -72,11 +175,6 @@ public class EmailOtpService {
         emailOtpRepository.save(entity);
 
         emailService.sendOtpEmail(email, otp, expiryMinutes);
-
-        return ApiMessageResponse.okWithCooldown(
-                GENERIC_SENT_MESSAGE,
-                authProperties.getOtp().getResendCooldownSeconds()
-        );
     }
 
     @Transactional
@@ -136,6 +234,8 @@ public class EmailOtpService {
         }
         if (user.getRole() == UserRole.BUYER) {
             profileService.ensureBuyerProfile(user);
+        } else if (user.getRole() == UserRole.SELLER) {
+            profileService.ensureArtisanProfile(user);
         }
 
         String token = jwtService.generateAccessToken(user);

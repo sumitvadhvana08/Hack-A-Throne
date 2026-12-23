@@ -69,6 +69,8 @@ public class SecurityConfig {
                                 "/api/health",
                                 "/api/bootstrap",
                                 "/api/newsletter",
+                                "/api/auth/register",
+                                "/api/auth/login",
                                 "/api/auth/otp/send",
                                 "/api/auth/otp/verify",
                                 "/api/auth/otp/resend",

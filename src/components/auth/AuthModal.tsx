@@ -127,7 +127,7 @@ export function AuthModal({
     setErrMsg(null);
   }
 
-  function handleLoginSubmit(e: React.FormEvent) {
+  async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrMsg(null);
     setNoticeMsg(null);
@@ -142,8 +142,41 @@ export function AuthModal({
       return;
     }
 
-    // Frontend-only login for both Artisan and Buyer
-    onAuthenticated(accountRole, activeMeta.destination);
+    setLoading(true);
+    try {
+      const res = await authApi.login({
+        email: normalizedEmail,
+        password,
+      });
+
+      if (res.requiresOtp) {
+        setOtpStep(true);
+        setCooldown(res.cooldownSeconds || 60);
+        setNoticeMsg(
+          res.message || `Your email is not verified yet. Enter the OTP sent to ${normalizedEmail}.`
+        );
+        return;
+      }
+
+      if (res.accessToken && res.user) {
+        login(res.accessToken, res.user);
+        if (res.user.role === "BUYER") {
+          onAuthenticated("buyer", "/buyer/dashboard");
+        } else if (res.user.role === "ADMIN") {
+          onAuthenticated("admin", "/admin");
+        } else {
+          onAuthenticated("seller", "/seller/dashboard");
+        }
+      }
+    } catch (err) {
+      const typed = err as Error & { retryAfterSeconds?: number };
+      if (typed.retryAfterSeconds) {
+        setCooldown(typed.retryAfterSeconds);
+      }
+      setErrMsg(typed.message || "Invalid email or password.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleSendOtp(e: React.FormEvent) {
@@ -152,21 +185,26 @@ export function AuthModal({
     setNoticeMsg(null);
 
     const normalizedEmail = email.trim().toLowerCase();
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      setErrMsg("Please enter your full name (at least 2 characters).");
+      return;
+    }
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setErrMsg("Please enter a valid email address.");
       return;
     }
-    if (!password.trim()) {
-      setErrMsg("Please enter a password.");
+    if (!password.trim() || password.length < 8) {
+      setErrMsg("Please enter a password of at least 8 characters.");
       return;
     }
 
     setLoading(true);
     try {
-      const res = await authApi.sendOtp({
+      const res = await authApi.register({
+        fullName: fullName.trim(),
         email: normalizedEmail,
+        password,
         role: activeMeta.apiRole,
-        fullName: fullName.trim() ? fullName.trim() : undefined,
       });
       setOtpStep(true);
       setCooldown(res.cooldownSeconds || 60);
@@ -179,7 +217,7 @@ export function AuthModal({
         setCooldown(typed.retryAfterSeconds);
       }
       setErrMsg(
-        typed.message || "Could not send verification code. Please try again."
+        typed.message || "Could not create account. Please try again."
       );
     } finally {
       setLoading(false);

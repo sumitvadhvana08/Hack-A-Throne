@@ -2,7 +2,9 @@ package com.kalasetu.api.controller;
 
 import com.kalasetu.api.dto.ApiMessageResponse;
 import com.kalasetu.api.dto.AuthResponse;
+import com.kalasetu.api.dto.LoginRequest;
 import com.kalasetu.api.dto.OAuthExchangeRequest;
+import com.kalasetu.api.dto.RegisterRequest;
 import com.kalasetu.api.dto.SelectRoleRequest;
 import com.kalasetu.api.dto.SendOtpRequest;
 import com.kalasetu.api.dto.UserResponse;
@@ -30,6 +32,17 @@ public class AuthController {
 
     private final EmailOtpService emailOtpService;
     private final AuthService authService;
+
+    @PostMapping("/register")
+    public ResponseEntity<java.util.Map<String, Object>> register(@Valid @RequestBody RegisterRequest request) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(emailOtpService.register(request));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<java.util.Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(emailOtpService.login(request));
+    }
 
     @PostMapping("/otp/send")
     public ResponseEntity<ApiMessageResponse> sendOtp(@Valid @RequestBody SendOtpRequest request) {

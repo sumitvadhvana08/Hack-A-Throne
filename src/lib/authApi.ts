@@ -98,6 +98,53 @@ export const authApi = {
     return `${API_BASE_URL}/oauth2/authorization/google${query}`;
   },
 
+  register: (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: "SELLER" | "BUYER";
+  }) =>
+    authFetch<{
+      requiresOtp: boolean;
+      email: string;
+      purpose: string;
+      message: string;
+      cooldownSeconds?: number;
+    }>(
+      "/api/auth/register",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      false
+    ),
+
+  login: async (payload: { email: string; password: string }) => {
+    const res = await authFetch<{
+      requiresOtp: boolean;
+      accessToken?: string;
+      tokenType?: string;
+      expiresInMs?: number;
+      needsRoleSelection?: boolean;
+      user?: AuthUser;
+      email?: string;
+      purpose?: string;
+      message?: string;
+      cooldownSeconds?: number;
+    }>(
+      "/api/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      false
+    );
+    if (!res.requiresOtp && res.accessToken) {
+      setAccessToken(res.accessToken);
+    }
+    return res;
+  },
+
   sendOtp: (payload: { email: string; role?: "SELLER" | "BUYER"; fullName?: string }) =>
     authFetch<ApiMessageResponse>(
       "/api/auth/otp/send",

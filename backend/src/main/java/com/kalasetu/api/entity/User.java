@@ -56,6 +56,13 @@ public class User {
     private String email;
 
     /**
+     * BCrypt password hash for local email+password accounts.
+     * Nullable because Google-only accounts have no password.
+     */
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
+    /**
      * Nullable Google provider subject ("sub"). MySQL allows multiple NULL values
      * under a UNIQUE constraint, ensuring uniqueness whenever present.
      */
