@@ -10,6 +10,7 @@ import {
   Settings,
   User,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.tsx";
 import type { BuyerProfile } from "../../types/index.ts";
 
 interface ProfileDropdownProps {
@@ -50,12 +51,24 @@ export function ProfileDropdown({
     };
   }, [open]);
 
-  const initials = buyerProfile.contactPerson
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("") || "BA";
+  const { user: authUser } = useAuth();
+  const displayName =
+    authUser?.fullName?.trim() ||
+    authUser?.email ||
+    buyerProfile.contactPerson?.trim() ||
+    "Buyer Account";
+  const displaySub =
+    authUser?.email ||
+    buyerProfile.businessName?.trim() ||
+    "Business Buyer";
+
+  const initials =
+    displayName
+      .split(/[\s@._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join("") || "BA";
 
   const go = (path: string) => {
     setOpen(false);
@@ -74,8 +87,8 @@ export function ProfileDropdown({
         <span className="grid size-7 place-items-center rounded-full bg-pb-ink text-[11px] font-bold text-pb-zest">
           {initials}
         </span>
-        <span className="hidden md:inline max-w-[116px] truncate">
-          {buyerProfile.contactPerson || "Buyer Account"}
+        <span className="hidden md:inline max-w-[140px] truncate">
+          {displayName}
         </span>
         <ChevronDown
           className={`size-3.5 text-pb-ink-muted transition-transform duration-200 ${
@@ -98,13 +111,13 @@ export function ProfileDropdown({
               </span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-pb-ink">
-                  {buyerProfile.contactPerson}
+                  {displayName}
                 </p>
                 <p className="text-[11px] font-semibold text-pb-ink-muted">
                   Business Buyer
                 </p>
                 <p className="truncate text-[11px] text-pb-ink-muted">
-                  {buyerProfile.businessName}
+                  {displaySub}
                 </p>
               </div>
             </div>

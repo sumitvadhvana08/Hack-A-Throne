@@ -1,12 +1,17 @@
 package com.kalasetu.api.controller;
 
 import com.kalasetu.api.entity.AIJob;
-import com.kalasetu.api.entity.Product;
+import com.kalasetu.api.entity.User;
+import com.kalasetu.api.exception.BadRequestException;
+import com.kalasetu.api.exception.OtpRateLimitException;
 import com.kalasetu.api.repository.AIJobRepository;
-import com.kalasetu.api.repository.ProductRepository;
+import com.kalasetu.api.repository.UserRepository;
+import com.kalasetu.api.security.UserPrincipal;
+import com.kalasetu.api.service.BuyerAiService;
 import com.kalasetu.api.service.PricingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,9 +19,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AI utility endpoints wired to the MySQL AIJob audit log and deterministic PricingService.
@@ -27,9 +34,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AiController {
 
+    private static final int MAX_REQUESTS_PER_MINUTE = 20;
+    private static final int MAX_TRANSLATE_LENGTH = 2000;
+
+    private record RateBucket(int count, Instant resetAt) {}
+    private final ConcurrentHashMap<Long, RateBucket> userBuckets = new ConcurrentHashMap<>();
+
     private final AIJobRepository aiJobRepository;
     private final PricingService pricingService;
-    private final ProductRepository productRepository;
+    private final BuyerAiService buyerAiService;
+    private final UserRepository userRepository;
 
     @GetMapping("/jobs/{id}")
     public ResponseEntity<Map<String, Object>> getJob(@PathVariable String id) {
@@ -45,26 +59,19 @@ public class AiController {
     }
 
     @PostMapping("/ai/buyer-search")
-    public ResponseEntity<Map<String, Object>> buyerSearch(@RequestBody Map<String, String> body) {
-        String jobId = completeJob("search");
-        String q = body.getOrDefault("query", "").trim().toLowerCase();
-        List<String> matched = productRepository.findByPublishedTrueOrderByCreatedAtDesc().stream()
-                .filter(p -> q.isEmpty()
-                        || p.getTitleEn().toLowerCase().contains(q)
-                        || p.getCluster().toLowerCase().contains(q)
-                        || p.getCategory().name().contains(q))
-                .map(p -> String.valueOf(p.getId()))
-                .toList();
-
+    public ResponseEntity<Map<String, Object>> buyerSearch(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body
+    ) {
+        enforceRateLimit(principal);
+        String q = body.getOrDefault("query", "");
+        if (q.length() > 300) {
+            throw new BadRequestException("Search query must be at most 300 characters.");
+        }
+        String jobId = completeJob("search", principal);
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
-                "result", Map.of(
-                        "query", q,
-                        "interpretedIntent", "Matching handmade crafts for: " + (q.isEmpty() ? "all" : q),
-                        "suggestedCategory", "all",
-                        "matchedProductIds", matched,
-                        "aiUsed", false
-                )
+                "result", buyerAiService.buyerSearch(q)
         ));
     }
 
@@ -123,18 +130,35 @@ public class AiController {
     }
 
     @PostMapping("/ai/translate")
-    public ResponseEntity<Map<String, Object>> translate(@RequestBody Map<String, String> body) {
-        String jobId = completeJob("translate");
+    public ResponseEntity<Map<String, Object>> translate(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body
+    ) {
+        enforceRateLimit(principal);
+        String text = body.getOrDefault("text", "");
+        if (text.isBlank()) {
+            throw new BadRequestException("Text to translate is required.");
+        }
+        if (text.length() > MAX_TRANSLATE_LENGTH) {
+            throw new BadRequestException("Text must be at most " + MAX_TRANSLATE_LENGTH + " characters.");
+        }
+        String targetLang = body.getOrDefault("targetLanguage", body.getOrDefault("targetLang", "en"));
+        if (!List.of("en", "hi", "gu").contains(targetLang.trim().toLowerCase())) {
+            throw new BadRequestException("targetLanguage must be en, hi, or gu.");
+        }
+        String jobId = completeJob("translate", principal);
+        Map<String, Object> result = buyerAiService.translate(text, targetLang);
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
-                "translatedText", body.getOrDefault("text", ""),
-                "targetLanguage", body.getOrDefault("targetLanguage", "en")
+                "translatedText", result.get("translatedText"),
+                "targetLanguage", result.get("targetLanguage"),
+                "aiUsed", result.get("aiUsed")
         ));
     }
 
     @PostMapping("/ai/tts")
     public ResponseEntity<Map<String, Object>> tts(@RequestBody Map<String, String> body) {
-        String jobId = completeJob("tts");
+        String jobId = completeJob("tts", null);
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
                 "audioBase64", "",
@@ -142,9 +166,29 @@ public class AiController {
         ));
     }
 
+    private void enforceRateLimit(UserPrincipal principal) {
+        if (principal == null) return;
+        Instant now = Instant.now();
+        userBuckets.compute(principal.getId(), (id, bucket) -> {
+            if (bucket == null || now.isAfter(bucket.resetAt())) {
+                return new RateBucket(1, now.plusSeconds(60));
+            }
+            if (bucket.count() >= MAX_REQUESTS_PER_MINUTE) {
+                long retryAfter = Math.max(1, bucket.resetAt().getEpochSecond() - now.getEpochSecond());
+                throw new OtpRateLimitException("AI rate limit exceeded. Please wait before trying again.", retryAfter);
+            }
+            return new RateBucket(bucket.count() + 1, bucket.resetAt());
+        });
+    }
+
     private String completeJob(String type) {
+        return completeJob(type, null);
+    }
+
+    private String completeJob(String type, UserPrincipal principal) {
         String id = "job-" + UUID.randomUUID().toString().substring(0, 8);
-        aiJobRepository.save(AIJob.builder().id(id).type(type).status("completed").build());
+        User user = (principal != null) ? userRepository.findById(principal.getId()).orElse(null) : null;
+        aiJobRepository.save(AIJob.builder().id(id).user(user).type(type).status("completed").build());
         return id;
     }
 }

@@ -269,6 +269,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     language ENUM('en', 'hi', 'gu') NOT NULL DEFAULT 'en',
     translated_text TEXT NULL,
     translated_lang ENUM('en', 'hi', 'gu') NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_msg_artisan FOREIGN KEY (artisan_id) REFERENCES artisans(id) ON DELETE CASCADE,
     CONSTRAINT fk_msg_buyer FOREIGN KEY (buyer_id) REFERENCES buyer_profiles(id) ON DELETE SET NULL,

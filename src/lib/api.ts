@@ -15,14 +15,50 @@ import type {
   Product,
 } from "../types/index.ts";
 
-async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
+import { authApi, clearAuthSession, getAccessToken } from "./authApi.ts";
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
+).replace(/\/+$/, "");
+
+async function requestJson<T>(
+  url: string,
+  options?: RequestInit,
+  retried = false
+): Promise<T> {
+  const token = getAccessToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options?.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+  const res = await fetch(fullUrl, {
     ...options,
+    headers,
   });
+
+  if (res.status === 401 && !retried && token) {
+    const newToken = await authApi.tryRefreshToken();
+    if (newToken) {
+      return requestJson<T>(url, options, true);
+    }
+    clearAuthSession();
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+    const err = new Error(
+      (data as { message?: string; error?: string }).message ||
+        (data as { error?: string }).error ||
+        `Request failed (${res.status})`
+    ) as Error & { status?: number; fieldErrors?: Record<string, string> };
+    err.status = res.status;
+    err.fieldErrors = (data as { fieldErrors?: Record<string, string> }).fieldErrors;
+    throw err;
   }
   return data as T;
 }
@@ -49,11 +85,32 @@ export const api = {
       body: JSON.stringify(patch),
     }),
 
+  getBuyerProfile: () =>
+    requestJson<{ buyerProfile: BuyerProfile }>("/api/buyer/profile"),
+
   updateBuyerProfile: (patch: Partial<BuyerProfile>) =>
     requestJson<{ buyerProfile: BuyerProfile }>("/api/buyer/profile", {
       method: "PATCH",
       body: JSON.stringify(patch),
     }),
+
+  getBuyerSummary: () =>
+    requestJson<{
+      savedProductsCount: number;
+      savedArtisansCount: number;
+      savedItemsCount: number;
+      openRfqsCount: number;
+      activeOrdersCount: number;
+      unreadMessagesCount: number;
+    }>("/api/buyer/me/summary"),
+
+  getBuyerSaved: () =>
+    requestJson<{
+      savedProducts: Product[];
+      savedArtisans: Artisan[];
+      savedProductIds: string[];
+      savedArtisanIds: string[];
+    }>("/api/buyer/saved"),
 
   toggleSavedProduct: (id: string) =>
     requestJson<{ savedProductIds: string[] }>(`/api/buyer/saved/products/${id}`, { method: "POST" }),
@@ -66,6 +123,47 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email }),
     }),
+
+  getCategories: () =>
+    requestJson<{ categories: Array<{ category: CraftCategory; count: number }> }>("/api/categories"),
+
+  getArtisans: () =>
+    requestJson<{ artisans: Artisan[] }>("/api/artisans"),
+
+  getArtisan: (id: string) =>
+    requestJson<{ artisan: Artisan }>(`/api/artisans/${id}`),
+
+  getProducts: (params?: {
+    category?: string;
+    artisanId?: string;
+    search?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    maxMoq?: number;
+    sort?: string;
+    page?: number;
+    size?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && String(v).trim() !== "") {
+          qs.set(k, String(v));
+        }
+      });
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<{
+      products: Product[];
+      page: number;
+      size: number;
+      totalElements: number;
+      totalPages: number;
+    }>(`/api/products${suffix}`);
+  },
+
+  getProduct: (id: string) =>
+    requestJson<{ product: Product; artisan: Artisan }>(`/api/products/${id}`),
 
   createProduct: (payload: Partial<Product>) =>
     requestJson<{ product: Product }>("/api/products", {
@@ -88,6 +186,14 @@ export const api = {
       notice: string;
       gemPayload: Record<string, unknown>;
     }>(`/api/products/${id}/gem-export`),
+
+  getInquiries: (status?: string) =>
+    requestJson<{ inquiries: BuyerInquiry[] }>(
+      status ? `/api/inquiries?status=${encodeURIComponent(status)}` : "/api/inquiries"
+    ),
+
+  getInquiry: (id: string) =>
+    requestJson<{ inquiry: BuyerInquiry }>(`/api/inquiries/${id}`),
 
   createInquiry: (payload: {
     productId: string;
@@ -119,14 +225,40 @@ export const api = {
       `/api/inquiries/${id}/respond`,
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          action: payload.status.toUpperCase(),
+          counterPricePerUnit: payload.counterPricePerUnit,
+          productionTimelineDays: payload.productionTimelineDays,
+          note: payload.artisanResponse,
+        }),
       }
     ),
+
+  getOrders: () => requestJson<{ orders: MarketplaceOrder[] }>("/api/orders"),
+
+  getOrder: (id: string) => requestJson<{ order: MarketplaceOrder }>(`/api/orders/${id}`),
 
   updateOrderStatus: (id: string, status: MarketplaceOrder["status"]) =>
     requestJson<{ order: MarketplaceOrder }>(`/api/orders/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
+    }),
+
+  getMessageThreads: () =>
+    requestJson<{
+      threads: Array<{
+        threadId: string;
+        artisanId: string;
+        artisanName: string;
+        unreadCount: number;
+        lastMessage: ChatMessage;
+      }>;
+    }>("/api/messages/threads"),
+
+  markThreadRead: (artisanId: string) =>
+    requestJson<{ markedRead: number }>("/api/messages/read", {
+      method: "POST",
+      body: JSON.stringify({ artisanId: Number(artisanId) }),
     }),
 
   sendMessage: (payload: {

@@ -80,6 +80,10 @@ public class ChatMessage {
     @Column(name = "translated_lang", length = 5)
     private LanguageCode translatedLang;
 
+    @Column(name = "is_read", nullable = false)
+    @Builder.Default
+    private boolean read = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

@@ -24,6 +24,7 @@ import java.util.Optional;
 public class GoogleAuthService {
 
     private final UserRepository userRepository;
+    private final ProfileService profileService;
 
     @Transactional
     public User authenticateGoogleUser(OAuth2User oAuth2User, UserRole requestedRole) {
@@ -96,7 +97,11 @@ public class GoogleAuthService {
                 .emailVerified(true)
                 .enabled(true)
                 .build();
-        return userRepository.save(newUser);
+        User saved = userRepository.save(newUser);
+        if (saved.getRole() == UserRole.BUYER) {
+            profileService.ensureBuyerProfile(saved);
+        }
+        return saved;
     }
 
     private void ensureEnabled(User user) {

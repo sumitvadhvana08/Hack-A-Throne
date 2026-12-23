@@ -37,14 +37,22 @@ public class ProductController {
     public ResponseEntity<Map<String, Object>> list(
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long artisanId,
-            @RequestParam(defaultValue = "false") boolean publishedOnly
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) java.math.BigDecimal minPrice,
+            @RequestParam(required = false) java.math.BigDecimal maxPrice,
+            @RequestParam(required = false) Integer maxMoq,
+            @RequestParam(defaultValue = "newest") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
     ) {
-        return ResponseEntity.ok(Map.of("products", productService.listProducts(category, artisanId, publishedOnly)));
+        return ResponseEntity.ok(productService.searchPublicProducts(
+                category, artisanId, search, minPrice, maxPrice, maxMoq, sort, page, size
+        ));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<Map<String, Object>> get(@PathVariable Long id) {
-        return ResponseEntity.ok(Map.of("product", productService.getProduct(id)));
+        return ResponseEntity.ok(productService.getProductWithArtisan(id));
     }
 
     @PostMapping

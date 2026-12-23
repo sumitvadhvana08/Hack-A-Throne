@@ -15,6 +15,7 @@ import com.kalasetu.api.service.ProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,6 +44,7 @@ public class BootstrapController {
     }
 
     @GetMapping("/bootstrap")
+    @Transactional
     public ResponseEntity<Map<String, Object>> bootstrap(@AuthenticationPrincipal UserPrincipal principal) {
         Map<String, Object> buyerDto = Map.of(
                 "id", "guest",
@@ -58,6 +60,10 @@ public class BootstrapController {
         List<String> savedProductIds = Collections.emptyList();
         List<String> savedArtisanIds = Collections.emptyList();
         List<Map<String, Object>> notifications = Collections.emptyList();
+        List<Map<String, Object>> inquiries = Collections.emptyList();
+        List<Map<String, Object>> orders = Collections.emptyList();
+        List<Map<String, Object>> messages = Collections.emptyList();
+        String activeArtisanId = null;
 
         if (principal != null) {
             User user = userRepository.findById(principal.getId()).orElse(null);
@@ -67,23 +73,34 @@ public class BootstrapController {
                     buyerDto = mapper.toBuyerProfileDto(bp);
                     savedProductIds = bp.getSavedProducts().stream().map(p -> String.valueOf(p.getId())).toList();
                     savedArtisanIds = bp.getSavedArtisans().stream().map(a -> String.valueOf(a.getId())).toList();
+                    inquiries = inquiryOrderService.listBuyerInquiries(bp, null);
+                    orders = inquiryOrderService.listBuyerOrders(bp);
+                    messages = messageRepository.findByBuyerIdOrderByCreatedAtAsc(bp.getId())
+                            .stream().map(mapper::toMessageDto).toList();
                 } else if (user.getRole() == UserRole.SELLER) {
                     Artisan artisan = profileService.ensureArtisanProfile(user);
+                    activeArtisanId = String.valueOf(artisan.getId());
+                    inquiries = inquiryOrderService.listInquiries(artisan.getId());
+                    orders = inquiryOrderService.listArtisanOrders(artisan.getId());
+                    messages = messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId())
+                            .stream().map(mapper::toMessageDto).toList();
                     notifications = notificationRepository.findByArtisanIdOrderByCreatedAtDesc(artisan.getId())
                             .stream().map(mapper::toNotificationDto).toList();
+                } else if (user.getRole() == UserRole.ADMIN) {
+                    inquiries = inquiryOrderService.listInquiries(null);
+                    orders = inquiryOrderService.listOrders();
                 }
             }
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("artisans", profileService.getAllArtisans());
+        payload.put("activeArtisanId", activeArtisanId);
         payload.put("buyerProfile", buyerDto);
         payload.put("products", productService.listProducts(null, null, principal == null));
-        payload.put("inquiries", principal != null ? inquiryOrderService.listInquiries(null) : List.of());
-        payload.put("orders", principal != null ? inquiryOrderService.listOrders() : List.of());
-        payload.put("messages", principal != null
-                ? messageRepository.findAllByOrderByCreatedAtAsc().stream().map(mapper::toMessageDto).toList()
-                : List.of());
+        payload.put("inquiries", inquiries);
+        payload.put("orders", orders);
+        payload.put("messages", messages);
         payload.put("savedProductIds", savedProductIds);
         payload.put("savedArtisanIds", savedArtisanIds);
         payload.put("notifications", notifications);

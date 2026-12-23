@@ -44,6 +44,8 @@ class EmailOtpServiceTest {
     private EmailService emailService;
     @Mock
     private JwtService jwtService;
+    @Mock
+    private ProfileService profileService;
 
     private PasswordEncoder passwordEncoder;
     private AuthProperties authProperties;
@@ -59,7 +61,8 @@ class EmailOtpServiceTest {
                 emailService,
                 jwtService,
                 passwordEncoder,
-                authProperties
+                authProperties,
+                profileService
         );
     }
 

@@ -34,6 +34,7 @@ import type {
   Product,
   UserRole,
 } from "../../types/index.ts";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { ImageWithFallback } from "../ImageWithFallback.tsx";
 import { PillButton } from "../landing/PalletUI.tsx";
 import { BrandMark } from "../ui/BrandMark.tsx";
@@ -134,11 +135,12 @@ export function BuyerApp(props: BuyerAppProps) {
     onMessageSent,
   } = props;
 
+  const auth = useAuth();
   const t = TRANSLATIONS[language];
 
-  // Combine live backend published products with supplementary demo items so all 10 categories are populated
+  // Show ONLY actual published products fetched from the database (no dummy supplements)
   const allCatalogProducts = useMemo<CatalogProduct[]>(() => {
-    const livePublished: CatalogProduct[] = products
+    return products
       .filter((p) => p.published)
       .map((p) => ({
         ...p,
@@ -146,9 +148,6 @@ export function BuyerApp(props: BuyerAppProps) {
         subcategory: "",
         isFeatured: true,
       }));
-    const existingIds = new Set(livePublished.map((p) => p.id));
-    const supplements = DEMO_SUPPLEMENT_PRODUCTS.filter((p) => !existingIds.has(p.id));
-    return [...livePublished, ...supplements];
   }, [products]);
 
   // Drawer & UI state
@@ -457,11 +456,25 @@ export function BuyerApp(props: BuyerAppProps) {
     e.preventDefault();
     setSavingProfile(true);
     try {
-      const { buyerProfile: updated } = await api.updateBuyerProfile(profileDraft);
+      const { buyerProfile: updated } = await api.updateBuyerProfile({
+        businessName: profileDraft.businessName,
+        contactPerson: profileDraft.contactPerson,
+        businessCategory: profileDraft.businessCategory,
+        businessType: profileDraft.businessType,
+        location: profileDraft.location,
+        preferredCategories: profileDraft.preferredCategories,
+        expectedMonthlyQty: profileDraft.expectedMonthlyQty,
+      });
       onBuyerProfileUpdated(updated);
       showNotice("ok", "Organization profile saved.");
     } catch (err) {
-      showNotice("err", err instanceof Error ? err.message : "Could not save profile.");
+      const typed = err as Error & { fieldErrors?: Record<string, string> };
+      const fieldMsg = typed.fieldErrors
+        ? Object.entries(typed.fieldErrors)
+            .map(([k, v]) => `${k}: ${v}`)
+            .join(" · ")
+        : null;
+      showNotice("err", fieldMsg || typed.message || "Could not save profile.");
     } finally {
       setSavingProfile(false);
     }
@@ -698,7 +711,12 @@ export function BuyerApp(props: BuyerAppProps) {
               </select>
             </div>
 
-            {selectedRole === "buyer" ? (
+            {auth.isLoading ? (
+              <div
+                aria-label="Loading account"
+                className="h-10 w-28 animate-pulse rounded-full bg-pb-mist border border-pb-border"
+              />
+            ) : auth.isAuthenticated || selectedRole === "buyer" ? (
               <ProfileDropdown
                 buyerProfile={buyerProfile}
                 ordersCount={activeOrdersCount}

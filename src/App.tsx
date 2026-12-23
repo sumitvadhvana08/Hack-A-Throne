@@ -7,6 +7,7 @@ import { LandingPage } from "./components/LandingPage.tsx";
 import { SellerApp, type SellerRoute } from "./components/seller/SellerApp.tsx";
 import { StudioWizard } from "./components/StudioWizard.tsx";
 import { ThemeToggle, type ThemeMode } from "./components/ui/ThemeToggle.tsx";
+import { useAuth } from "./context/AuthContext.tsx";
 import { api } from "./lib/api.ts";
 import {
   enqueueOfflineListing,
@@ -26,16 +27,16 @@ import type {
   UserRole,
 } from "./types/index.ts";
 
-const DEFAULT_BUYER_PROFILE: BuyerProfile = {
-  id: "buyer-default",
-  businessName: "Bazaar Collective Sourcing",
-  contactPerson: "Ananya Verma",
-  businessCategory: "Handicrafts & Home Textiles",
+const EMPTY_BUYER_PROFILE: BuyerProfile = {
+  id: "",
+  businessName: "",
+  contactPerson: "",
+  businessCategory: "",
   businessType: "retailer",
-  location: "Mumbai, Maharashtra",
-  preferredCategories: ["textile", "pottery", "metalwork"],
-  expectedMonthlyQty: "100 – 500 units",
-  verified: true,
+  location: "",
+  preferredCategories: [],
+  expectedMonthlyQty: "",
+  verified: false,
 };
 
 function normalizePath(raw: string): string {
@@ -65,7 +66,7 @@ export default function App() {
 
   const [artisans, setArtisans] = useState<Artisan[]>([]);
   const [activeArtisanId, setActiveArtisanId] = useState<string>("");
-  const [buyerProfile, setBuyerProfile] = useState<BuyerProfile>(DEFAULT_BUYER_PROFILE);
+  const [buyerProfile, setBuyerProfile] = useState<BuyerProfile>(EMPTY_BUYER_PROFILE);
   const [products, setProducts] = useState<Product[]>([]);
   const [inquiries, setInquiries] = useState<BuyerInquiry[]>([]);
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
@@ -79,10 +80,15 @@ export default function App() {
     const saved = window.localStorage.getItem("kalasetu_lang");
     return saved === "hi" || saved === "gu" || saved === "en" ? saved : "en";
   });
-  const [selectedRole, setSelectedRole] = useState<UserRole>(() => {
-    const saved = window.localStorage.getItem("kalasetu_role") as UserRole | null;
-    return saved || "guest";
-  });
+  const {
+    user: authUser,
+    role: authRole,
+    isAuthenticated,
+    isLoading: authLoading,
+    logout: authLogout,
+    setFallbackRole,
+  } = useAuth();
+  const selectedRole: UserRole = authRole;
   const [offlineMode, setOfflineMode] = useState(false);
   const [offlineQueue, setOfflineQueue] = useState<QueuedListing[]>(() => loadOfflineQueue());
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -105,8 +111,7 @@ export default function App() {
     const roleParam = extractRoleParam(nextPath);
     if (clean === "/seller/products/new") {
       setWizardOpen(true);
-      setSelectedRole("seller");
-      window.localStorage.setItem("kalasetu_role", "seller");
+      setFallbackRole("seller");
       setAuthRoleParam(null);
       setPathname("/seller/products");
       window.history.pushState({}, "", "/seller/products");
@@ -132,28 +137,79 @@ export default function App() {
     window.localStorage.setItem("kalasetu_lang", language);
   }, [language]);
 
-  const handleSelectRole = useCallback((role: UserRole) => {
-    setSelectedRole(role);
-    window.localStorage.setItem("kalasetu_role", role);
-  }, []);
+  const handleSelectRole = useCallback(
+    (role: UserRole) => {
+      setFallbackRole(role);
+    },
+    [setFallbackRole]
+  );
+
+  const handleLogout = useCallback(async () => {
+    await authLogout();
+    navigate("/");
+  }, [authLogout, navigate]);
+
+  // Route guards driven by single AuthContext source of truth
+  useEffect(() => {
+    if (authLoading || loading) return;
+
+    if (isAuthenticated && (pathname === "/login" || pathname === "/register")) {
+      const dest =
+        selectedRole === "buyer"
+          ? "/buyer/dashboard"
+          : selectedRole === "admin"
+            ? "/admin"
+            : "/seller/dashboard";
+      navigate(dest);
+      return;
+    }
+
+    if (pathname.startsWith("/buyer")) {
+      if (!isAuthenticated) {
+        navigate("/login?role=buyer");
+      } else if (selectedRole === "seller") {
+        navigate("/seller/dashboard");
+      } else if (selectedRole === "admin") {
+        navigate("/admin");
+      }
+    }
+  }, [authLoading, loading, isAuthenticated, pathname, selectedRole, navigate]);
 
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
     api
       .bootstrap()
       .then((data) => {
         if (!active) return;
-        setArtisans(data.artisans);
-        setActiveArtisanId((prev) => prev || data.artisans[0]?.id || "");
-        setBuyerProfile(data.buyerProfile || DEFAULT_BUYER_PROFILE);
-        setProducts(data.products);
-        setInquiries(data.inquiries);
+        setArtisans(data.artisans || []);
+        const backendActiveId = (data as { activeArtisanId?: string | null }).activeArtisanId;
+        setActiveArtisanId((prev) => backendActiveId || prev || data.artisans?.[0]?.id || "");
+        const loadedBuyer = data.buyerProfile || EMPTY_BUYER_PROFILE;
+        if (authUser && authRole === "buyer") {
+          setBuyerProfile({
+            ...loadedBuyer,
+            contactPerson:
+              loadedBuyer.contactPerson && loadedBuyer.contactPerson !== "Guest"
+                ? loadedBuyer.contactPerson
+                : authUser.fullName || authUser.email,
+            businessName:
+              loadedBuyer.businessName && loadedBuyer.businessName !== "Guest Buyer"
+                ? loadedBuyer.businessName
+                : authUser.email,
+          });
+        } else {
+          setBuyerProfile(loadedBuyer);
+        }
+        setProducts(data.products || []);
+        setInquiries(data.inquiries || []);
         setOrders(data.orders || []);
         setMessages(data.messages || []);
         setSavedProductIds(data.savedProductIds || []);
         setSavedArtisanIds(data.savedArtisanIds || []);
         setNotifications(data.notifications || []);
         setGeminiConfigured(Boolean(data.geminiConfigured));
+        setLoadError(null);
       })
       .catch((err) => {
         if (active) {
@@ -166,7 +222,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, authUser?.id, authRole]);
 
   const activeArtisan =
     artisans.find((a) => a.id === activeArtisanId) || artisans[0];
@@ -265,11 +321,11 @@ export default function App() {
     );
   }
 
-  if (loadError || !activeArtisan) {
+  if (loadError) {
     return (
       <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-6 text-center gap-3">
         <p className="text-lg font-bold text-ink">Unable to connect to marketplace backend</p>
-        <p className="text-sm text-ink-muted max-w-md">{loadError || "No artisan seed data available."}</p>
+        <p className="text-sm text-ink-muted max-w-md">{loadError}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
@@ -306,10 +362,7 @@ export default function App() {
           onToggleTheme={toggleTheme}
           selectedRole={selectedRole}
           onSelectRole={handleSelectRole}
-          onLogout={() => {
-            handleSelectRole("guest");
-            navigate("/");
-          }}
+          onLogout={handleLogout}
           initialAuthModal={initialAuthModal}
           onAuthModalClosed={() => {
             if (pathname === "/login" || pathname === "/register") {
@@ -426,10 +479,7 @@ export default function App() {
           selectedCategorySlug={categorySlug}
           onNavigate={navigate}
           selectedRole={selectedRole}
-          onLogout={() => {
-            handleSelectRole("guest");
-            navigate("/");
-          }}
+          onLogout={handleLogout}
           theme={theme}
           onToggleTheme={toggleTheme}
           buyerProfile={buyerProfile}

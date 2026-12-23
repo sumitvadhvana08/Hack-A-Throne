@@ -13,8 +13,10 @@ import {
 import { gsap, MEDIA, MOTION, ScrollTrigger } from "../lib/gsapSetup.ts";
 import type { Artisan, Product, UserRole } from "../types/index.ts";
 import { AuthModal } from "./auth/AuthModal.tsx";
+import { useAuth } from "../context/AuthContext.tsx";
 import { BrandMark } from "./ui/BrandMark.tsx";
 import { ThemeToggle, type ThemeMode } from "./ui/ThemeToggle.tsx";
+import { UserProfileMenu } from "./ui/UserProfileMenu.tsx";
 import { PillButton, SplitHeadline } from "./landing/PalletUI.tsx";
 import {
   CRAFT_IMAGES,
@@ -144,7 +146,10 @@ export function LandingPage({
     onAuthModalClosed?.();
   };
 
-  const isAuthenticated = selectedRole === "seller" || selectedRole === "buyer" || selectedRole === "admin";
+  const auth = useAuth();
+  const effectiveRole: UserRole = auth.isAuthenticated ? auth.role : selectedRole;
+  const isAuthenticated = auth.isAuthenticated || effectiveRole === "seller" || effectiveRole === "buyer" || effectiveRole === "admin";
+  const isAuthLoading = auth.isLoading;
 
   const navRef = useRef<HTMLElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -889,38 +894,18 @@ export function LandingPage({
 
             <div className="flex items-center gap-2">
               <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-              {isAuthenticated ? (
-                <>
-                  <PillButton
-                    variant="zest"
-                    size="sm"
-                    className="hidden sm:inline-flex"
-                    onClick={() =>
-                      onNavigate(
-                        selectedRole === "buyer"
-                          ? "/buyer/dashboard"
-                          : selectedRole === "admin"
-                            ? "/admin"
-                            : "/seller/dashboard"
-                      )
-                    }
-                  >
-                    {selectedRole === "buyer"
-                      ? "Marketplace"
-                      : selectedRole === "admin"
-                        ? "Admin Console"
-                        : "Open Studio"}
-                  </PillButton>
-                  {onLogout && (
-                    <button
-                      type="button"
-                      onClick={onLogout}
-                      className="hidden sm:inline-flex h-9 items-center rounded-full border border-pb-border bg-pb-paper px-3.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist transition-colors cursor-pointer"
-                    >
-                      Log out
-                    </button>
-                  )}
-                </>
+              {isAuthLoading ? (
+                <div
+                  aria-label="Loading account"
+                  className="h-10 w-28 animate-pulse rounded-full bg-pb-mist border border-pb-border"
+                />
+              ) : isAuthenticated ? (
+                <UserProfileMenu
+                  user={auth.user}
+                  role={effectiveRole}
+                  onNavigate={onNavigate}
+                  onLogout={() => (onLogout ? onLogout() : void auth.logout())}
+                />
               ) : (
                 <>
                   <PillButton

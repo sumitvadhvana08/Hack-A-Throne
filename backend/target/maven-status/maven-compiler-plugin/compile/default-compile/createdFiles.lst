@@ -1,4 +1,5 @@
 com\kalasetu\api\config\MailConfig.class
+com\kalasetu\api\controller\AiController$RateBucket.class
 com\kalasetu\api\enums\InquiryStatus.class
 com\kalasetu\api\config\AuthProperties$Cors.class
 com\kalasetu\api\service\ProductService.class
@@ -16,10 +17,12 @@ com\kalasetu\api\controller\InquiryOrderController.class
 com\kalasetu\api\dto\SelectRoleRequest.class
 com\kalasetu\api\security\OAuth2AuthorizationCodeStore.class
 com\kalasetu\api\repository\EmailOtpRepository.class
+com\kalasetu\api\service\DefaultBuyerAiService.class
 com\kalasetu\api\dto\OAuthExchangeRequest.class
 com\kalasetu\api\security\CustomUserDetailsService.class
 com\kalasetu\api\entity\AIJob$AIJobBuilder.class
 com\kalasetu\api\security\OAuth2RoleCookieFilter.class
+com\kalasetu\api\dto\CreateInquiryRequest.class
 com\kalasetu\api\dto\ApiMessageResponse.class
 com\kalasetu\api\security\UserPrincipal.class
 com\kalasetu\api\controller\ProductController.class
@@ -31,6 +34,7 @@ com\kalasetu\api\entity\Product.class
 com\kalasetu\api\service\JwtService.class
 com\kalasetu\api\entity\ArtisanNotification.class
 com\kalasetu\api\controller\AiController.class
+com\kalasetu\api\dto\RespondInquiryRequest.class
 com\kalasetu\api\controller\MessageNotificationController.class
 com\kalasetu\api\security\OAuth2AuthorizationCodeStore$Entry.class
 com\kalasetu\api\controller\AuthController.class
@@ -39,6 +43,7 @@ com\kalasetu\api\entity\BuyerProfile$BuyerProfileBuilder.class
 com\kalasetu\api\exception\GlobalExceptionHandler.class
 com\kalasetu\api\enums\AuthProvider.class
 com\kalasetu\api\config\AuthProperties$Mail.class
+com\kalasetu\api\service\BuyerAiService.class
 com\kalasetu\api\config\AuthProperties$Otp.class
 com\kalasetu\api\controller\AdminController.class
 com\kalasetu\api\security\OAuth2AuthenticationFailureHandler.class
@@ -49,6 +54,7 @@ com\kalasetu\api\entity\EmailOtp.class
 com\kalasetu\api\repository\UserRepository.class
 com\kalasetu\api\enums\ProductStatus.class
 com\kalasetu\api\entity\BuyerProfile.class
+com\kalasetu\api\config\DevDataSeeder.class
 com\kalasetu\api\entity\MarketplaceOrder$MarketplaceOrderBuilder.class
 com\kalasetu\api\entity\NewsletterSubscriber$NewsletterSubscriberBuilder.class
 com\kalasetu\api\dto\AuthResponse.class
@@ -68,9 +74,13 @@ com\kalasetu\api\entity\User$UserBuilder.class
 com\kalasetu\api\enums\LanguageCode.class
 com\kalasetu\api\entity\ArtisanNotification$ArtisanNotificationBuilder.class
 com\kalasetu\api\entity\Artisan$ArtisanBuilder.class
+com\kalasetu\api\controller\DevInquiryController.class
+com\kalasetu\api\dto\BuyerSummaryResponse.class
 com\kalasetu\api\exception\UnauthorizedException.class
 com\kalasetu\api\dto\ErrorResponse.class
+com\kalasetu\api\exception\ConflictException.class
 com\kalasetu\api\entity\NewsletterSubscriber.class
+com\kalasetu\api\dto\BuyerProfilePatchRequest.class
 com\kalasetu\api\enums\UserRole.class
 com\kalasetu\api\dto\SendOtpRequest.class
 com\kalasetu\api\entity\MarketplaceOrder.class
@@ -91,6 +101,7 @@ com\kalasetu\api\service\ProfileService.class
 com\kalasetu\api\service\PricingService.class
 com\kalasetu\api\service\MarketplaceDtoMapper$2.class
 com\kalasetu\api\config\AuthProperties.class
+com\kalasetu\api\dto\SendMessageRequest.class
 com\kalasetu\api\repository\ArtisanNotificationRepository.class
 com\kalasetu\api\enums\OrderStatus.class
 com\kalasetu\api\repository\ComparableMarketItemRepository.class

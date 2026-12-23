@@ -159,4 +159,36 @@ export const authApi = {
   },
 
   getMe: () => authFetch<AuthUser>("/api/auth/me"),
+
+  tryRefreshToken: async (): Promise<string | null> => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      const data = (await res.json().catch(() => null)) as { accessToken?: string } | null;
+      if (!data?.accessToken) return null;
+      setAccessToken(data.accessToken);
+      return data.accessToken;
+    } catch {
+      return null;
+    }
+  },
+
+  logout: async (): Promise<void> => {
+    try {
+      const token = getAccessToken();
+      await fetch(`${API_BASE_URL}/api/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch {
+      // Ignore network/404 if backend uses stateless JWT logout
+    }
+  },
 };

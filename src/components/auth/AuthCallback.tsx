@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Building2, Loader2, Store } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { authApi, type AuthUser } from "../../lib/authApi.ts";
 import type { UserRole } from "../../types/index.ts";
 import { BrandMark } from "../ui/BrandMark.tsx";
@@ -11,6 +12,7 @@ interface AuthCallbackProps {
 }
 
 export function AuthCallback({ onAuthenticated, onBackHome }: AuthCallbackProps) {
+  const { login } = useAuth();
   const [status, setStatus] = useState<"loading" | "select-role" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -38,6 +40,9 @@ export function AuthCallback({ onAuthenticated, onBackHome }: AuthCallbackProps)
       .exchangeOAuthCode(code)
       .then((res) => {
         if (!active) return;
+        // Clean opaque code from URL immediately
+        window.history.replaceState({}, "", "/auth/callback");
+        login(res.accessToken, res.user);
         setUser(res.user);
         if (res.needsRoleSelection || !res.user.role) {
           setStatus("select-role");
@@ -71,6 +76,7 @@ export function AuthCallback({ onAuthenticated, onBackHome }: AuthCallbackProps)
     setErrorMsg(null);
     try {
       const res = await authApi.selectRole(role);
+      login(res.accessToken, res.user);
       if (res.user.role === "BUYER") {
         onAuthenticated("buyer", "/buyer/dashboard");
       } else {

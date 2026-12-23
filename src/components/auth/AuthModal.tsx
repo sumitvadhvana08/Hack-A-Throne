@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Building2, Loader2, Mail, Store, User, X } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { authApi } from "../../lib/authApi.ts";
 import type { UserRole } from "../../types/index.ts";
 import { BrandMark } from "../ui/BrandMark.tsx";
@@ -58,6 +59,7 @@ export function AuthModal({
   onClose,
   onAuthenticated,
 }: AuthModalProps) {
+  const { login } = useAuth();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [accountRole, setAccountRole] = useState<"seller" | "buyer">(
     initialRole || "seller"
@@ -195,6 +197,8 @@ export function AuthModal({
         role: activeMeta.apiRole,
         fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
       });
+
+      login(res.accessToken, res.user);
 
       if (res.user.role === "BUYER") {
         onAuthenticated("buyer", "/buyer/dashboard");

@@ -28,12 +28,14 @@ class GoogleAuthServiceTest {
 
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private ProfileService profileService;
 
     private GoogleAuthService googleAuthService;
 
     @BeforeEach
     void setUp() {
-        googleAuthService = new GoogleAuthService(userRepository);
+        googleAuthService = new GoogleAuthService(userRepository, profileService);
     }
 
     private OAuth2User buildGoogleUser(String sub, String email, boolean verified, String name, String picture) {

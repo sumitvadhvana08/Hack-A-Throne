@@ -45,6 +45,7 @@ public class EmailOtpService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final AuthProperties authProperties;
+    private final ProfileService profileService;
 
     @Transactional
     public ApiMessageResponse sendOtp(SendOtpRequest request) {
@@ -132,6 +133,9 @@ public class EmailOtpService {
         User user = findOrCreateOrLinkUser(email, request.role(), request.fullName());
         if (!user.isEnabled()) {
             throw new UnauthorizedException("This account has been disabled.");
+        }
+        if (user.getRole() == UserRole.BUYER) {
+            profileService.ensureBuyerProfile(user);
         }
 
         String token = jwtService.generateAccessToken(user);

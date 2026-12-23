@@ -10,10 +10,17 @@ import com.kalasetu.api.exception.ResourceNotFoundException;
 import com.kalasetu.api.repository.ArtisanRepository;
 import com.kalasetu.api.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,12 +52,108 @@ public class ProductService {
         return products.stream().map(mapper::toProductDto).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> searchPublicProducts(
+            String category,
+            Long artisanId,
+            String search,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Integer maxMoq,
+            String sort,
+            int page,
+            int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 50);
+
+        Sort sortSpec = switch (sort == null ? "newest" : sort.trim().toLowerCase()) {
+            case "price_asc" -> Sort.by(Sort.Direction.ASC, "price");
+            case "price_desc" -> Sort.by(Sort.Direction.DESC, "price");
+            case "moq_asc" -> Sort.by(Sort.Direction.ASC, "moq");
+            case "popular" -> Sort.by(Sort.Direction.DESC, "views");
+            default -> Sort.by(Sort.Direction.DESC, "createdAt");
+        };
+        Pageable pageable = PageRequest.of(safePage, safeSize, sortSpec);
+
+        Specification<Product> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.isTrue(root.get("published")));
+            predicates.add(cb.isTrue(root.get("moderated")));
+
+            if (category != null && !category.isBlank() && !"all".equalsIgnoreCase(category)) {
+                try {
+                    CraftCategory cat = CraftCategory.valueOf(category.trim().toLowerCase());
+                    predicates.add(cb.equal(root.get("category"), cat));
+                } catch (IllegalArgumentException ex) {
+                    throw new BadRequestException("Invalid craft category: " + category);
+                }
+            }
+            if (artisanId != null) {
+                predicates.add(cb.equal(root.get("artisan").get("id"), artisanId));
+            }
+            if (minPrice != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("price"), minPrice));
+            }
+            if (maxPrice != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("price"), maxPrice));
+            }
+            if (maxMoq != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("moq"), maxMoq));
+            }
+            if (search != null && !search.isBlank()) {
+                String pattern = "%" + search.trim().toLowerCase() + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("titleEn")), pattern),
+                        cb.like(cb.lower(root.get("titleHi")), pattern),
+                        cb.like(cb.lower(root.get("cluster")), pattern),
+                        cb.like(cb.lower(root.get("artisanName")), pattern),
+                        cb.like(cb.lower(root.get("tagsJson")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<Product> result = productRepository.findAll(spec, pageable);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("products", result.getContent().stream().map(mapper::toProductDto).toList());
+        response.put("page", result.getNumber());
+        response.put("size", result.getSize());
+        response.put("totalElements", result.getTotalElements());
+        response.put("totalPages", result.getTotalPages());
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getCategoryCounts() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (CraftCategory cat : CraftCategory.values()) {
+            long count = productRepository.countByCategoryAndPublishedTrueAndModeratedTrue(cat);
+            list.add(Map.of("category", cat.name(), "count", count));
+        }
+        return list;
+    }
+
     @Transactional
-    public Map<String, Object> getProduct(Long id) {
+    public Map<String, Object> getProductWithArtisan(Long id) {
+        int updated = productRepository.incrementViews(id);
+        if (updated == 0) {
+            throw new ResourceNotFoundException("Product not found.");
+        }
         Product p = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
-        p.setViews(p.getViews() + 1);
-        return mapper.toProductDto(productRepository.save(p));
+        return Map.of(
+                "product", mapper.toProductDto(p),
+                "artisan", mapper.toArtisanDto(p.getArtisan())
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> getProduct(Long id) {
+        productRepository.incrementViews(id);
+        Product p = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        return mapper.toProductDto(p);
     }
 
     @Transactional

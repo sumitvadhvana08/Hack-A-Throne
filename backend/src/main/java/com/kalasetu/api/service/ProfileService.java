@@ -1,14 +1,20 @@
 package com.kalasetu.api.service;
 
+import com.kalasetu.api.dto.BuyerProfilePatchRequest;
+import com.kalasetu.api.dto.BuyerSummaryResponse;
 import com.kalasetu.api.entity.Artisan;
 import com.kalasetu.api.entity.BuyerProfile;
 import com.kalasetu.api.entity.User;
 import com.kalasetu.api.enums.CraftCategory;
 import com.kalasetu.api.enums.LanguageCode;
+import com.kalasetu.api.enums.OrderStatus;
 import com.kalasetu.api.enums.VerifiedStatus;
 import com.kalasetu.api.exception.ResourceNotFoundException;
 import com.kalasetu.api.repository.ArtisanRepository;
+import com.kalasetu.api.repository.BuyerInquiryRepository;
 import com.kalasetu.api.repository.BuyerProfileRepository;
+import com.kalasetu.api.repository.ChatMessageRepository;
+import com.kalasetu.api.repository.MarketplaceOrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +28,9 @@ public class ProfileService {
 
     private final ArtisanRepository artisanRepository;
     private final BuyerProfileRepository buyerProfileRepository;
+    private final BuyerInquiryRepository inquiryRepository;
+    private final MarketplaceOrderRepository orderRepository;
+    private final ChatMessageRepository messageRepository;
     private final MarketplaceDtoMapper mapper;
 
     @Transactional(readOnly = true)
@@ -96,28 +105,51 @@ public class ProfileService {
     }
 
     @Transactional
-    public Map<String, Object> updateBuyerProfile(BuyerProfile buyer, Map<String, Object> patch) {
-        if (patch.containsKey("businessName") && patch.get("businessName") instanceof String s && !s.isBlank()) {
-            buyer.setBusinessName(s.trim());
+    public Map<String, Object> updateBuyerProfile(BuyerProfile buyer, BuyerProfilePatchRequest patch) {
+        if (patch.businessName() != null && !patch.businessName().isBlank()) {
+            buyer.setBusinessName(patch.businessName().trim());
         }
-        if (patch.containsKey("contactPerson") && patch.get("contactPerson") instanceof String s && !s.isBlank()) {
-            buyer.setContactPerson(s.trim());
+        if (patch.contactPerson() != null && !patch.contactPerson().isBlank()) {
+            buyer.setContactPerson(patch.contactPerson().trim());
         }
-        if (patch.containsKey("businessCategory") && patch.get("businessCategory") instanceof String s) {
-            buyer.setBusinessCategory(s);
+        if (patch.businessCategory() != null) {
+            buyer.setBusinessCategory(patch.businessCategory().trim());
         }
-        if (patch.containsKey("businessType") && patch.get("businessType") instanceof String s) {
-            buyer.setBusinessType(s);
+        if (patch.businessType() != null && !patch.businessType().isBlank()) {
+            buyer.setBusinessType(patch.businessType().trim());
         }
-        if (patch.containsKey("location") && patch.get("location") instanceof String s) {
-            buyer.setLocation(s);
+        if (patch.location() != null && !patch.location().isBlank()) {
+            buyer.setLocation(patch.location().trim());
         }
-        if (patch.containsKey("expectedMonthlyQty") && patch.get("expectedMonthlyQty") instanceof String s) {
-            buyer.setExpectedMonthlyQty(s);
+        if (patch.expectedMonthlyQty() != null) {
+            buyer.setExpectedMonthlyQty(patch.expectedMonthlyQty().trim());
         }
-        if (patch.containsKey("preferredCategories") && patch.get("preferredCategories") instanceof List<?> list) {
-            buyer.setPreferredCategoriesJson(mapper.toJson(list));
+        if (patch.preferredCategories() != null) {
+            buyer.setPreferredCategoriesJson(mapper.toJson(patch.preferredCategories()));
         }
         return mapper.toBuyerProfileDto(buyerProfileRepository.save(buyer));
+    }
+
+    @Transactional(readOnly = true)
+    public BuyerSummaryResponse getBuyerSummary(BuyerProfile buyer) {
+        long savedProducts = buyer.getSavedProducts().size();
+        long savedArtisans = buyer.getSavedArtisans().size();
+        long openRfqs = inquiryRepository.findByBuyerIdOrderByCreatedAtDesc(buyer.getId()).stream()
+                .filter(inq -> "new".equals(inq.getStatus()) || "countered".equals(inq.getStatus()))
+                .count();
+        long activeOrders = orderRepository.findByBuyerIdOrderByCreatedAtDesc(buyer.getId()).stream()
+                .filter(ord -> ord.getStatus() != OrderStatus.completed)
+                .count();
+        long unreadMessages = messageRepository.findByBuyerIdOrderByCreatedAtAsc(buyer.getId()).stream()
+                .filter(msg -> "seller".equalsIgnoreCase(msg.getSenderRole()) && !msg.isRead())
+                .count();
+        return new BuyerSummaryResponse(
+                savedProducts,
+                savedArtisans,
+                savedProducts + savedArtisans,
+                openRfqs,
+                activeOrders,
+                unreadMessages
+        );
     }
 }
