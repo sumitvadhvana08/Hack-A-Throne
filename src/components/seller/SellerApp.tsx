@@ -705,21 +705,31 @@ export function SellerApp(props: SellerAppProps) {
       {/* SEPARATED FULL-WIDTH TOP NAVBAR (matching Buyer side design & theme) */}
       <header className="sticky top-0 z-30 w-full pallet-glass border-x-0 border-t-0 border-b border-pb-border text-pb-ink">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[61px] flex items-center justify-between gap-4">
-          {/* LHS: Logo */}
-          <button
-            type="button"
-            onClick={() => onNavigate("/")}
-            className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
-            title={s.backToHome}
-          >
-            <BrandMark className="w-8 h-8 shrink-0" />
-            <div className="text-left leading-tight">
-              <p className="text-base font-bold text-pb-ink tracking-tight">KalaSetu</p>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
-                {s.brandTag}
-              </p>
-            </div>
-          </button>
+          {/* LHS: Mobile menu button + Logo */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
+              className="lg:hidden grid size-9 place-items-center rounded-full border border-pb-border bg-pb-paper text-pb-ink hover:bg-pb-mist cursor-pointer"
+            >
+              <Menu className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("/")}
+              className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
+              title={s.backToHome}
+            >
+              <BrandMark className="w-8 h-8 shrink-0" />
+              <div className="text-left leading-tight">
+                <p className="text-base font-bold text-pb-ink tracking-tight">KalaSetu</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-pb-ink-muted">
+                  {s.brandTag}
+                </p>
+              </div>
+            </button>
+          </div>
 
           {/* Middle intentionally kept clean */}
           <div className="flex-1" />
@@ -761,34 +771,9 @@ export function SellerApp(props: SellerAppProps) {
         </div>
       </header>
 
-      {/* BELOW-NAVBAR LHS SIDEBAR TOGGLE STRIP */}
-      <div className="w-full bg-pb-paper/95 backdrop-blur-md border-b border-pb-border shadow-xs">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-14 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((v) => !v)}
-            aria-expanded={sidebarOpen}
-            aria-label="Toggle artist menu sidebar"
-            className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-[#0c1a3d] hover:bg-[#1b2f63] text-white text-sm font-semibold shrink-0 transition-colors cursor-pointer shadow-xs"
-          >
-            <Menu className="size-4" />
-            <span>Menu</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenWizard}
-            className="seller-btn-primary h-9 px-4 rounded-full text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{s.common.addNewProduct}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* LHS Slide-Over Sidebar Drawer */}
+      {/* Mobile Slide-Over Sidebar Drawer */}
       <div
-        className={`fixed inset-0 z-50 transition-opacity duration-300 ${
+        className={`lg:hidden fixed inset-0 z-50 transition-opacity duration-300 ${
           sidebarOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
         aria-hidden={!sidebarOpen}
@@ -883,8 +868,63 @@ export function SellerApp(props: SellerAppProps) {
         </aside>
       </div>
 
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-12">
+      {/* Body: Permanent LHS Sidebar + Main Content */}
+      <div className="flex flex-1 min-w-0">
+        {/* Desktop Permanent Sidebar */}
+        <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-pb-border bg-pb-paper/90 p-4 sticky top-[61px] h-[calc(100vh-61px)]">
+          <button
+            type="button"
+            onClick={onOpenWizard}
+            className="seller-btn-primary w-full min-h-[44px] mb-4 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{s.common.addNewProduct}</span>
+          </button>
+
+          <nav className="space-y-1 flex-1 overflow-y-auto no-scrollbar">
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={item.onClick}
+                className={`w-full min-h-[42px] px-3.5 rounded-full flex items-center gap-3 text-sm font-medium cursor-pointer transition-colors ${
+                  item.active
+                    ? "bg-pb-ink text-pb-paper font-semibold"
+                    : "text-pb-ink hover:bg-pb-mist"
+                }`}
+              >
+                <span className={item.active ? "text-pb-zest" : "text-pb-ink-muted"}>
+                  {item.icon}
+                </span>
+                <span className="truncate flex-1 text-left">{item.label}</span>
+                {item.badge !== undefined && (
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                      item.active
+                        ? "bg-pb-zest text-[#0c1a3d]"
+                        : "bg-pb-mist text-pb-ink"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="pt-4 mt-4 border-t border-pb-border">
+            <button
+              type="button"
+              onClick={() => onNavigate("/buyer/dashboard")}
+              className="w-full h-10 px-4 rounded-full border border-pb-border bg-pb-mist/60 hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer transition-colors"
+            >
+              {s.switchToBuyer}
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Column */}
+        <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-12">
         <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
           {/* Global toast */}
           {toast && (
@@ -931,12 +971,6 @@ export function SellerApp(props: SellerAppProps) {
                   <p className="text-sm seller-muted leading-relaxed">{s.dashboard.welcomeSub}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <VoiceButton
-                    text={s.dashboard.welcomeVoice}
-                    language={language}
-                    offline={false}
-                    label={s.common.listen}
-                  />
                   <button
                     type="button"
                     onClick={onOpenWizard}
@@ -2241,6 +2275,7 @@ export function SellerApp(props: SellerAppProps) {
             </form>
           )}
         </main>
+      </div>
       </div>
 
       {/* Mobile Bottom Navigation */}
