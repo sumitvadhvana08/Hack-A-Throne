@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Building2, Loader2, Mail, Store, User, X } from "lucide-react";
+import {
+  Building2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  Store,
+  User,
+  X,
+} from "lucide-react";
 import { authApi } from "../../lib/authApi.ts";
 import type { UserRole } from "../../types/index.ts";
 import { BrandMark } from "../ui/BrandMark.tsx";
@@ -64,6 +74,8 @@ export function AuthModal({
   );
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
@@ -75,6 +87,7 @@ export function AuthModal({
     if (!open) return;
     setMode(initialMode);
     setAccountRole(initialRole || "seller");
+    setShowPassword(false);
     setOtpStep(false);
     setOtpCode("");
     setNoticeMsg(null);
@@ -122,6 +135,25 @@ export function AuthModal({
     setErrMsg(null);
   }
 
+  function handleLoginSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrMsg(null);
+    setNoticeMsg(null);
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrMsg("Please enter a valid email address.");
+      return;
+    }
+    if (!password.trim()) {
+      setErrMsg("Please enter your password.");
+      return;
+    }
+
+    // Frontend-only login for both Artisan and Buyer
+    onAuthenticated(accountRole, activeMeta.destination);
+  }
+
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setErrMsg(null);
@@ -132,23 +164,31 @@ export function AuthModal({
       setErrMsg("Please enter a valid email address.");
       return;
     }
+    if (!password.trim()) {
+      setErrMsg("Please enter a password.");
+      return;
+    }
 
     setLoading(true);
     try {
       const res = await authApi.sendOtp({
         email: normalizedEmail,
         role: activeMeta.apiRole,
-        fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
+        fullName: fullName.trim() ? fullName.trim() : undefined,
       });
       setOtpStep(true);
       setCooldown(res.cooldownSeconds || 60);
-      setNoticeMsg(res.message || "A 6-digit verification code has been sent to your email.");
+      setNoticeMsg(
+        res.message || "A 6-digit verification code has been sent to your email."
+      );
     } catch (err) {
       const typed = err as Error & { retryAfterSeconds?: number };
       if (typed.retryAfterSeconds) {
         setCooldown(typed.retryAfterSeconds);
       }
-      setErrMsg(typed.message || "Could not send verification code. Please try again.");
+      setErrMsg(
+        typed.message || "Could not send verification code. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -163,7 +203,7 @@ export function AuthModal({
       const res = await authApi.resendOtp({
         email: email.trim().toLowerCase(),
         role: activeMeta.apiRole,
-        fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
+        fullName: fullName.trim() ? fullName.trim() : undefined,
       });
       setCooldown(res.cooldownSeconds || 60);
       setNoticeMsg(res.message || "A new 6-digit code has been sent to your email.");
@@ -193,7 +233,7 @@ export function AuthModal({
         email: email.trim().toLowerCase(),
         otp: otpCode.trim(),
         role: activeMeta.apiRole,
-        fullName: mode === "register" && fullName.trim() ? fullName.trim() : undefined,
+        fullName: fullName.trim() ? fullName.trim() : undefined,
       });
 
       if (res.user.role === "BUYER") {
@@ -269,7 +309,9 @@ export function AuthModal({
           <p className="text-xs text-pb-ink-muted">
             {otpStep
               ? `Enter the 6-digit code sent to ${email.trim()}.`
-              : "Continue with Google or a secure 6-digit email OTP."}
+              : mode === "login"
+                ? "Sign in with your email and password."
+                : "Create your account with email, password, or Google."}
           </p>
         </div>
 
@@ -425,23 +467,10 @@ export function AuthModal({
           </form>
         ) : (
           <div className="flex flex-col gap-3">
-            {/* Google OAuth2 */}
-            <button
-              type="button"
-              onClick={handleContinueWithGoogle}
-              className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-pb-border bg-pb-paper text-xs font-semibold text-pb-ink shadow-sm transition-colors hover:bg-pb-mist cursor-pointer"
+            <form
+              onSubmit={mode === "login" ? handleLoginSubmit : handleSendOtp}
+              className="flex flex-col gap-2.5"
             >
-              <GoogleIcon />
-              Continue with Google
-            </button>
-
-            <div className="flex items-center gap-3 text-[11px] text-pb-ink-muted">
-              <span className="h-px flex-1 bg-pb-border" />
-              <span>or with email OTP</span>
-              <span className="h-px flex-1 bg-pb-border" />
-            </div>
-
-            <form onSubmit={handleSendOtp} className="flex flex-col gap-2.5">
               {mode === "register" && (
                 <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
                   <span>Full name</span>
@@ -451,7 +480,9 @@ export function AuthModal({
                       type="text"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder={accountRole === "seller" ? "Meera Devi" : "Ananya Verma"}
+                      placeholder={
+                        accountRole === "seller" ? "Meera Devi" : "Ananya Verma"
+                      }
                       className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-3 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
                     />
                   </div>
@@ -473,6 +504,33 @@ export function AuthModal({
                 </div>
               </label>
 
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-pb-ink-muted">
+                <span>Password</span>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-pb-ink-muted" />
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="h-10 w-full rounded-full border border-pb-border bg-pb-mist/60 pl-9 pr-9 text-xs font-normal text-pb-ink focus:border-pb-ink focus:bg-pb-paper focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((p) => !p)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-pb-ink-muted hover:text-pb-ink cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="size-3.5" />
+                    ) : (
+                      <Eye className="size-3.5" />
+                    )}
+                  </button>
+                </div>
+              </label>
+
               <PillButton
                 type="submit"
                 variant={accountRole === "seller" ? "zest" : "tangerine"}
@@ -484,11 +542,29 @@ export function AuthModal({
                     <Loader2 className="size-3.5 animate-spin" />
                     Sending code...
                   </span>
+                ) : mode === "login" ? (
+                  `Sign in as ${activeMeta.shortLabel}`
                 ) : (
                   "Continue with Email OTP"
                 )}
               </PillButton>
             </form>
+
+            <div className="flex items-center gap-3 text-[11px] text-pb-ink-muted">
+              <span className="h-px flex-1 bg-pb-border" />
+              <span>or</span>
+              <span className="h-px flex-1 bg-pb-border" />
+            </div>
+
+            {/* Google OAuth2 moved below the form */}
+            <button
+              type="button"
+              onClick={handleContinueWithGoogle}
+              className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-pb-border bg-pb-paper text-xs font-semibold text-pb-ink shadow-sm transition-colors hover:bg-pb-mist cursor-pointer"
+            >
+              <GoogleIcon />
+              Continue with Google
+            </button>
           </div>
         )}
 
