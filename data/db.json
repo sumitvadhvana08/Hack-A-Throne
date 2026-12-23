@@ -11,8 +11,8 @@
       "verifiedGI": true,
       "verifiedStatus": "verified",
       "onboardedAt": "2026-10-12",
-      "monthlyRevenue": 117800,
-      "completedOrders": 15,
+      "monthlyRevenue": 125153,
+      "completedOrders": 16,
       "activeListings": 3,
       "productionCapacity": "40–60 sarees / month",
       "bio": "Third-generation handloom weaver specializing in deep-indigo mulberry silk sarees and fine antique zari borders woven on wooden pit looms.",
@@ -208,8 +208,8 @@
       "dataOrigin": "simulated_seed",
       "createdAt": "2026-12-02T09:30:00Z",
       "updatedAt": "2026-12-18T11:20:00Z",
-      "views": 184,
-      "inquiriesCount": 2,
+      "views": 185,
+      "inquiriesCount": 3,
       "sourceLanguage": "hi",
       "voiceTranscript": "यह गहरे नीले रंग की शुद्ध बनारसी सिल्क साड़ी है, इस पर सुनहरी जरी का बॉर्डर हाथ से बुना गया है।",
       "pricingReason": "Similar Banarasi silk sarees in our illustrative seed catalog range between ₹6,800 and ₹8,400."
@@ -551,6 +551,51 @@
   ],
   "inquiries": [
     {
+      "id": "inq-1797947415751",
+      "productId": "prod-banarasi-01",
+      "productTitle": "Handwoven Indigo & Antique Gold Banarasi Silk Saree",
+      "productImage": "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
+      "artisanId": "art-lakshmi",
+      "artisanName": "Lakshmi Devi",
+      "buyerName": "Vikramaditya Rao",
+      "organization": "Deccan Craft Retailers",
+      "buyerType": "b2b_retailer",
+      "quantity": 1,
+      "offeredPricePerUnit": 7003,
+      "deliveryLocation": "Hyderabad, Telangana",
+      "requiredByDate": "2027-01-25",
+      "message": "We are interested in sourcing 10 units of Handwoven Indigo & Antique Gold Banarasi Silk Saree for Deccan Craft Retailers. Please confirm lead time and export-safe packaging.",
+      "status": "accepted",
+      "history": [
+        {
+          "at": "2026-12-22T13:50:15.751Z",
+          "actor": "buyer",
+          "action": "Submitted bulk quotation request",
+          "pricePerUnit": 7003,
+          "note": "We are interested in sourcing 10 units of Handwoven Indigo & Antique Gold Banarasi Silk Saree for Deccan Craft Retailers. Please confirm lead time and export-safe packaging."
+        },
+        {
+          "at": "2026-12-22T13:51:27.864Z",
+          "actor": "seller",
+          "action": "Seller sent counter-offer",
+          "pricePerUnit": 7353,
+          "note": "Can fulfill at ₹7,353/unit in 12 days."
+        },
+        {
+          "at": "2026-12-22T14:00:22.092Z",
+          "actor": "buyer",
+          "action": "Buyer accepted counter-offer",
+          "pricePerUnit": 7003,
+          "note": "Accepted counter-offer of ₹7353/unit."
+        }
+      ],
+      "createdAt": "2026-12-22T13:50:15.751Z",
+      "updatedAt": "2026-12-22T14:00:22.092Z",
+      "artisanResponse": "Accepted counter-offer of ₹7353/unit.",
+      "counterPricePerUnit": 7353,
+      "productionTimelineDays": 12
+    },
+    {
       "id": "inq-101",
       "productId": "prod-banarasi-01",
       "productTitle": "Handwoven Indigo & Antique Gold Banarasi Silk Saree",
@@ -667,6 +712,24 @@
     }
   ],
   "orders": [
+    {
+      "id": "ord-1797948022092",
+      "orderNumber": "KS-ORD-1415",
+      "inquiryId": "inq-1797947415751",
+      "productId": "prod-banarasi-01",
+      "productTitle": "Handwoven Indigo & Antique Gold Banarasi Silk Saree",
+      "productImage": "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
+      "artisanId": "art-lakshmi",
+      "artisanName": "Lakshmi Devi",
+      "buyerOrganization": "Deccan Craft Retailers",
+      "quantity": 1,
+      "unitPrice": 7353,
+      "totalAmount": 7353,
+      "deliveryLocation": "Hyderabad, Telangana",
+      "status": "confirmed",
+      "createdAt": "2026-12-22T14:00:22.092Z",
+      "updatedAt": "2026-12-22T14:00:22.092Z"
+    },
     {
       "id": "ord-1797863928531",
       "orderNumber": "KS-ORD-3610",
@@ -805,6 +868,19 @@
     "art-lakshmi"
   ],
   "notifications": [
+    {
+      "id": "notif-1797947415752",
+      "artisanId": "art-lakshmi",
+      "type": "inquiry",
+      "titleKey": "newInquiry",
+      "messages": {
+        "en": "Deccan Craft Retailers requested 1 units of \"Handwoven Indigo & Antique Gold Banarasi Silk Saree\" at ₹7,003.",
+        "hi": "Deccan Craft Retailers ने \"Handwoven Indigo & Antique Gold Banarasi Silk Saree\" की 1 इकाइयाँ ₹7,003 प्रति पीस में माँगी हैं।",
+        "gu": "Deccan Craft Retailers એ \"Handwoven Indigo & Antique Gold Banarasi Silk Saree\" ના 1 નંગ ₹7,003 ભાવે માંગ્યા છે."
+      },
+      "read": false,
+      "createdAt": "2026-12-22T13:50:15.885Z"
+    },
     {
       "id": "notif-01",
       "artisanId": "art-lakshmi",

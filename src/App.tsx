@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminConsole } from "./components/admin/AdminConsole.tsx";
+import { AuthCallback } from "./components/auth/AuthCallback.tsx";
 import { AuthViews } from "./components/auth/AuthViews.tsx";
 import { BuyerApp, type BuyerRoute } from "./components/buyer/BuyerApp.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
@@ -315,6 +316,18 @@ export default function App() {
               navigate("/");
             }
           }}
+        />
+      );
+    }
+
+    if (pathname === "/auth/callback") {
+      return (
+        <AuthCallback
+          onAuthenticated={(role, destination) => {
+            handleSelectRole(role);
+            navigate(destination);
+          }}
+          onBackHome={() => navigate("/")}
         />
       );
     }
