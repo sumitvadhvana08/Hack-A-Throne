@@ -5,15 +5,21 @@
       "name": "Lakshmi Devi",
       "cluster": "Varanasi Handloom Cluster",
       "state": "Uttar Pradesh",
-      "craftFocus": "wood",
+      "craftFocus": "textile",
       "phoneMasked": "+91 98•••• 3120",
       "preferredLanguage": "en",
       "verifiedGI": true,
       "verifiedStatus": "verified",
       "onboardedAt": "2026-10-12",
+<<<<<<< HEAD
       "monthlyRevenue": 125153,
       "completedOrders": 16,
       "activeListings": 3,
+=======
+      "monthlyRevenue": 46800,
+      "completedOrders": 14,
+      "activeListings": 2,
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "productionCapacity": "40–60 sarees / month",
       "bio": "Third-generation handloom weaver specializing in deep-indigo mulberry silk sarees and fine antique zari borders woven on wooden pit looms.",
       "avatarUrl": "/src/assets/images/craft_banarasi_silk_1797765146892.jpg"
@@ -47,8 +53,8 @@
       "verifiedGI": true,
       "verifiedStatus": "verified",
       "onboardedAt": "2026-11-05",
-      "monthlyRevenue": 52260,
-      "completedOrders": 19,
+      "monthlyRevenue": 24900,
+      "completedOrders": 18,
       "activeListings": 1,
       "productionCapacity": "150–220 vases / month",
       "bio": "Quartz-glazed ceramicist firing lead-free cobalt floral vases, platters, and hospitality decor pieces with export-safe foam packaging.",
@@ -61,7 +67,7 @@
       "state": "West Bengal",
       "craftFocus": "metalwork",
       "phoneMasked": "+91 90•••• 1642",
-      "preferredLanguage": "bn",
+      "preferredLanguage": "hi",
       "verifiedGI": false,
       "verifiedStatus": "pending",
       "onboardedAt": "2026-11-18",
@@ -90,6 +96,7 @@
   },
   "products": [
     {
+<<<<<<< HEAD
       "id": "prod-1797773702131",
       "sku": "KS-VAR-8182",
       "artisanId": "art-lakshmi",
@@ -148,6 +155,8 @@
       "sourceLanguage": "en"
     },
     {
+=======
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "id": "prod-banarasi-01",
       "sku": "KS-VAR-1042",
       "artisanId": "art-lakshmi",
@@ -208,8 +217,13 @@
       "dataOrigin": "simulated_seed",
       "createdAt": "2026-12-02T09:30:00Z",
       "updatedAt": "2026-12-18T11:20:00Z",
+<<<<<<< HEAD
       "views": 185,
       "inquiriesCount": 3,
+=======
+      "views": 184,
+      "inquiriesCount": 2,
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "sourceLanguage": "hi",
       "voiceTranscript": "यह गहरे नीले रंग की शुद्ध बनारसी सिल्क साड़ी है, इस पर सुनहरी जरी का बॉर्डर हाथ से बुना गया है।",
       "pricingReason": "Similar Banarasi silk sarees in our illustrative seed catalog range between ₹6,800 and ₹8,400."
@@ -345,7 +359,7 @@
       "updatedAt": "2026-12-16T09:10:00Z",
       "views": 96,
       "inquiriesCount": 0,
-      "sourceLanguage": "bn",
+      "sourceLanguage": "hi",
       "pricingReason": "Similar lost-wax brass figurines range from ₹1,950 to ₹2,650 in illustrative B2B seed data."
     },
     {
@@ -545,12 +559,17 @@
       "updatedAt": "2026-12-18T15:30:00Z",
       "views": 112,
       "inquiriesCount": 0,
+<<<<<<< HEAD
       "sourceLanguage": "bn",
+=======
+      "sourceLanguage": "hi",
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "pricingReason": "Multi-strand terracotta & brass necklaces range between ₹650 and ₹980 (illustrative)."
     }
   ],
   "inquiries": [
     {
+<<<<<<< HEAD
       "id": "inq-1798022197393",
       "productId": "prod-kutch-01",
       "productTitle": "Kutch Hand-Embroidered Mirror-Work Wool Shawl",
@@ -652,6 +671,8 @@
       "productionTimelineDays": 12
     },
     {
+=======
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "id": "inq-101",
       "productId": "prod-banarasi-01",
       "productTitle": "Handwoven Indigo & Antique Gold Banarasi Silk Saree",
@@ -666,7 +687,7 @@
       "deliveryLocation": "Hyderabad, Telangana",
       "requiredByDate": "2027-01-18",
       "message": "Requesting bulk quotation for 10 indigo Banarasi silk sarees for our seasonal retail showcase.",
-      "status": "accepted",
+      "status": "declined",
       "history": [
         {
           "at": "2026-12-19T06:45:00Z",
@@ -676,16 +697,16 @@
           "note": "10 units needed with individual gift sleeves."
         },
         {
-          "at": "2026-12-20T13:36:52.667Z",
+          "at": "2026-12-23T10:38:04.402Z",
           "actor": "seller",
-          "action": "Seller accepted quotation",
+          "action": "Seller declined quotation",
           "pricePerUnit": 7100,
-          "note": "Quotation accepted. Preparing production schedule."
+          "note": "Unable to fulfill this request at the moment."
         }
       ],
       "createdAt": "2026-12-19T06:45:00Z",
-      "updatedAt": "2026-12-20T13:36:52.667Z",
-      "artisanResponse": "Quotation accepted. Preparing production schedule."
+      "updatedAt": "2026-12-23T10:38:04.402Z",
+      "artisanResponse": "Unable to fulfill this request at the moment."
     },
     {
       "id": "inq-102",
@@ -737,10 +758,10 @@
       "deliveryLocation": "Udaipur, Rajasthan",
       "requiredByDate": "2027-01-25",
       "message": "Looking for 18 matching 10-inch cobalt vases for suite renovations with foam-safe delivery to Udaipur.",
-      "status": "accepted",
+      "status": "countered",
       "counterPricePerUnit": 1520,
       "productionTimelineDays": 12,
-      "artisanResponse": "Accepted counter-offer of ₹1520/unit.",
+      "artisanResponse": "Can deliver 18 export-packed vases at ₹1,520 each within 12 days.",
       "history": [
         {
           "at": "2026-12-18T17:10:00Z",
@@ -754,21 +775,15 @@
           "action": "Sent counter-offer",
           "pricePerUnit": 1520,
           "note": "Includes double foam protection."
-        },
-        {
-          "at": "2026-12-21T14:38:48.527Z",
-          "actor": "buyer",
-          "action": "Buyer accepted counter-offer",
-          "pricePerUnit": 1480,
-          "note": "Accepted counter-offer of ₹1520/unit."
         }
       ],
       "createdAt": "2026-12-18T17:10:00Z",
-      "updatedAt": "2026-12-21T14:38:48.527Z"
+      "updatedAt": "2026-12-19T04:15:00Z"
     }
   ],
   "orders": [
     {
+<<<<<<< HEAD
       "id": "ord-1797948022092",
       "orderNumber": "KS-ORD-1415",
       "inquiryId": "inq-1797947415751",
@@ -823,6 +838,8 @@
       "updatedAt": "2026-12-20T13:36:52.667Z"
     },
     {
+=======
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "id": "ord-201",
       "orderNumber": "KS-ORD-8821",
       "inquiryId": "inq-102",
@@ -838,7 +855,11 @@
       "deliveryLocation": "Mumbai, Maharashtra",
       "status": "in_production",
       "createdAt": "2026-12-16T18:10:00Z",
+<<<<<<< HEAD
       "updatedAt": "2026-12-18T09:00:00Z"
+=======
+      "updatedAt": "2026-12-23T10:38:32.126Z"
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
     },
     {
       "id": "ord-202",
@@ -902,6 +923,7 @@
       "text": "Do you offer custom cobalt motifs for boutique hotel lobbies on orders above 25 vases?",
       "language": "en",
       "createdAt": "2026-12-18T12:15:00Z"
+<<<<<<< HEAD
     },
     {
       "id": "msg-1797773828649",
@@ -914,6 +936,8 @@
       "text": "hi",
       "language": "en",
       "createdAt": "2026-12-20T13:37:08.649Z"
+=======
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
     }
   ],
   "savedProductIds": [
@@ -925,6 +949,7 @@
   ],
   "notifications": [
     {
+<<<<<<< HEAD
       "id": "notif-1798022197393",
       "artisanId": "art-meera",
       "type": "inquiry",
@@ -964,6 +989,8 @@
       "createdAt": "2026-12-22T13:50:15.885Z"
     },
     {
+=======
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
       "id": "notif-01",
       "artisanId": "art-lakshmi",
       "type": "inquiry",
@@ -971,10 +998,7 @@
       "messages": {
         "en": "New bulk quotation request: 10 Banarasi silk sarees at ₹7,100 each from Deccan Craft Retailers.",
         "hi": "नया थोक कोटेशन अनुरोध: डेक्कन क्राफ्ट रिटेलर्स से 10 बनारसी सिल्क साड़ियों के लिए ₹7,100 प्रति पीस।",
-        "gu": "નવી જથ્થાબંધ ક્વોટેશન વિનંતી: ડેક્કન ક્રાફ્ટ તરફથી 10 બનારસી સાડી માટે ₹7,100 ની ઓફર.",
-        "mr": "नवीन घाऊक कोटेशन विनंती: डेक्कन क्राफ्टकडून 10 बनारसी साड्यांसाठी ₹7,100 प्रति नग.",
-        "bn": "নতুন পাইকারি কোটেশন: ডেকান ক্রাফট থেকে ১০টি বেনারসি শাড়ির জন্য ₹৭,১০০ প্রস্তাব।",
-        "ta": "புதிய மொத்த விலை கோரிக்கை: டெக்கான் கிராஃப்ட்டிலிருந்து 10 பனாரசி புடவைகளுக்கு ₹7,100."
+        "gu": "નવી જથ્થાબંધ ક્વોટેશન વિનંતી: ડેક્કન ક્રાફ્ટ તરફથી 10 બનારસી સાડી માટે ₹7,100 ની ઓફર."
       },
       "read": false,
       "createdAt": "2026-12-19T06:45:00Z"
@@ -987,10 +1011,7 @@
       "messages": {
         "en": "Aravalli Heritage Hotels requested 18 Jaipur blue pottery vases at ₹1,480 each.",
         "hi": "अरावली हेरिटेज होटल्स ने 18 जयपुर ब्लू पॉटरी फूलदान ₹1,480 प्रति पीस में मांगे हैं।",
-        "gu": "અરાવલી હેરિટેજ હોટેલ્સે 18 જયપુર બ્લુ પોટરી ફૂલદાની ₹1,480 માં માંગી છે.",
-        "mr": "अरावली हेरिटेज हॉटेल्सनी 18 जयपूर ब्लू पॉटरी फ्लॉवरपॉट ₹1,480 दराने मागवले आहेत.",
-        "bn": "আরাবল্লি হেরিটেজ হোটেল ১৮টি জয়পুর ব্লু পটারি ফুলদানি ₹১,৪৮০ দরে চেয়েছে।",
-        "ta": "ஆரவல்லி ஹெரிடேஜ் ஹோட்டல் 18 ஜெய்ப்பூர் நீல மண்பாண்ட குவளைகளை ₹1,480-க்கு கேட்டுள்ளது."
+        "gu": "અરાવલી હેરિટેજ હોટેલ્સે 18 જયપુર બ્લુ પોટરી ફૂલદાની ₹1,480 માં માંગી છે."
       },
       "read": false,
       "createdAt": "2026-12-18T17:10:00Z"
@@ -999,6 +1020,7 @@
   "newsletter": [],
   "jobs": [
     {
+<<<<<<< HEAD
       "id": "job-1797859249649-sg8i2",
       "type": "search",
       "status": "completed",
@@ -1007,42 +1029,117 @@
     },
     {
       "id": "job-1797773705308-tj3xi",
+=======
+      "id": "job-1798024826577-igi6s",
       "type": "tts",
       "status": "failed",
-      "createdAt": "2026-12-20T13:35:05.308Z",
-      "updatedAt": "2026-12-20T13:35:05.309Z",
+      "createdAt": "2026-12-23T11:20:26.575Z",
+      "updatedAt": "2026-12-23T11:20:26.654Z",
       "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
     },
     {
-      "id": "job-1797773691412-v7jr3",
-      "type": "transcribe",
-      "status": "failed",
-      "createdAt": "2026-12-20T13:34:51.412Z",
-      "updatedAt": "2026-12-20T13:34:51.413Z",
-      "error": "GEMINI_API_KEY is not configured. Check Settings > Secrets to enable live Gemini transcription."
-    },
-    {
-      "id": "job-1797773678176-7dobx",
-      "type": "transcribe",
-      "status": "failed",
-      "createdAt": "2026-12-20T13:34:38.176Z",
-      "updatedAt": "2026-12-20T13:34:38.177Z",
-      "error": "GEMINI_API_KEY is not configured. Check Settings > Secrets to enable live Gemini transcription."
-    },
-    {
-      "id": "job-1797773652304-7c4a6",
+      "id": "job-1798024150802-14nl7",
       "type": "tts",
       "status": "failed",
-      "createdAt": "2026-12-20T13:34:12.304Z",
-      "updatedAt": "2026-12-20T13:34:12.305Z",
+      "createdAt": "2026-12-23T11:09:10.802Z",
+      "updatedAt": "2026-12-23T11:09:10.805Z",
       "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
     },
     {
-      "id": "job-1797773619977-y2r2v",
+      "id": "job-1798024149970-s8lkn",
       "type": "tts",
       "status": "failed",
-      "createdAt": "2026-12-20T13:33:39.977Z",
-      "updatedAt": "2026-12-20T13:33:39.978Z",
+      "createdAt": "2026-12-23T11:09:09.970Z",
+      "updatedAt": "2026-12-23T11:09:09.977Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024147550-3upkj",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:09:07.550Z",
+      "updatedAt": "2026-12-23T11:09:07.553Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024146116-luo5c",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:09:06.116Z",
+      "updatedAt": "2026-12-23T11:09:06.118Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024145269-e5fmb",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:09:05.269Z",
+      "updatedAt": "2026-12-23T11:09:05.274Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024141614-qdjn9",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:09:01.614Z",
+      "updatedAt": "2026-12-23T11:09:01.616Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024139765-kdwc2",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:08:59.765Z",
+      "updatedAt": "2026-12-23T11:08:59.768Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024132500-ci4ey",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:08:52.500Z",
+      "updatedAt": "2026-12-23T11:08:52.502Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024125800-ak8ck",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:08:45.800Z",
+      "updatedAt": "2026-12-23T11:08:45.801Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024123549-4eb0t",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:08:43.549Z",
+      "updatedAt": "2026-12-23T11:08:43.552Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024121416-ppq3a",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:08:41.416Z",
+      "updatedAt": "2026-12-23T11:08:41.420Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798024110347-ot8at",
+>>>>>>> 756eca068327ec4ff6ad25589e910486a58f5bff
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T11:08:30.347Z",
+      "updatedAt": "2026-12-23T11:08:30.448Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798021870290-n5i7s",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T10:31:10.288Z",
+      "updatedAt": "2026-12-23T10:31:10.362Z",
       "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
     }
   ]
