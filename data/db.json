@@ -1137,7 +1137,14 @@
       "createdAt": "2026-12-22T16:16:46.892Z"
     }
   ],
+<<<<<<< HEAD
   "savedProductIds": [],
+=======
+  "savedProductIds": [
+    "prod-1797773702131",
+    "prod-bluepottery-01"
+  ],
+>>>>>>> 7cfdc92 (changes in Buyer side page)
   "savedArtisanIds": [
     "art-lakshmi"
   ],

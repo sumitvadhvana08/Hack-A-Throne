@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { BUYER_CATEGORY_LIST, type BuyerCategoryDef } from "./buyerData.ts";
 
 interface CategorySectionProps {
@@ -88,15 +88,26 @@ export function CategorySection({
 
 export function CategoriesGridPage({
   countsBySlug,
+  onBack,
   onSelectCategory,
   onSelectSubcategory,
 }: {
   countsBySlug: Record<string, number>;
+  onBack: () => void;
   onSelectCategory: (slug: string) => void;
   onSelectSubcategory: (slug: string, sub: string) => void;
 }) {
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex w-fit items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-3.5 py-1.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
+      >
+        <ArrowLeft className="size-3.5" />
+        <span>Back to Marketplace</span>
+      </button>
+
       <div>
         <p className="inline-flex items-center gap-2 rounded-full bg-pb-mist border border-pb-border px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
           <span aria-hidden="true" className="size-2 rounded-full bg-pb-zest" />

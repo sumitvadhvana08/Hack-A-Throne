@@ -1,18 +1,22 @@
-import { Menu, Store } from "lucide-react";
+import { Home, Menu, Store } from "lucide-react";
 import { SECONDARY_NAV_CATEGORIES } from "./buyerData.ts";
 
 interface SecondaryNavbarProps {
   activeCategorySlug: string | null;
+  isHomeActive: boolean;
   isArtisansActive: boolean;
   onOpenDrawer: () => void;
+  onGoHome: () => void;
   onSelectCategory: (slug: string) => void;
   onOpenArtisans: () => void;
 }
 
 export function SecondaryNavbar({
   activeCategorySlug,
+  isHomeActive,
   isArtisansActive,
   onOpenDrawer,
+  onGoHome,
   onSelectCategory,
   onOpenArtisans,
 }: SecondaryNavbarProps) {
@@ -28,6 +32,19 @@ export function SecondaryNavbar({
         >
           <Menu className="size-4" />
           <span>All</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onGoHome}
+          className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium whitespace-nowrap transition-all duration-200 cursor-pointer shrink-0 ${
+            isHomeActive
+              ? "bg-pb-ink text-pb-paper font-semibold"
+              : "text-pb-ink-muted hover:text-pb-ink hover:bg-pb-mist"
+          }`}
+        >
+          <Home className="size-4" />
+          <span>Home</span>
         </button>
 
         <span aria-hidden="true" className="h-5 w-px bg-pb-border shrink-0 mx-1" />

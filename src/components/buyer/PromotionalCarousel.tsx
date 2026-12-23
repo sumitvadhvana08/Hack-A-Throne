@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { PillButton } from "../landing/PalletUI.tsx";
 import { PROMO_SLIDES } from "./buyerData.ts";
 
 interface PromotionalCarouselProps {
   onNavigate: (path: string) => void;
 }
 
-export function PromotionalCarousel({ onNavigate }: PromotionalCarouselProps) {
+export function PromotionalCarousel(_props: PromotionalCarouselProps) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
@@ -50,16 +49,32 @@ export function PromotionalCarousel({ onNavigate }: PromotionalCarouselProps) {
       onMouseLeave={() => setPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative"
+      className="relative w-full overflow-hidden bg-[#0c1a3d]"
     >
-      <div
-        className={`relative overflow-hidden rounded-[24px] border border-pb-border bg-gradient-to-br ${slide.surfaceClass} shadow-card transition-colors duration-500`}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] items-stretch min-h-[340px] lg:min-h-[380px]">
-          {/* Left Editorial Copy */}
-          <div className="relative z-10 flex flex-col justify-center gap-4 px-6 py-8 sm:px-10 lg:px-12 lg:py-10">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-2 rounded-full bg-pb-paper/85 backdrop-blur-sm border border-pb-border px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-pb-ink">
+      <div className="relative h-[52svh] min-h-[320px] max-h-[440px] w-full">
+        {/* Full-bleed Background Photography */}
+        <img
+          key={slide.id}
+          src={slide.image}
+          alt={slide.imageAlt}
+          className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
+        />
+
+        {/* Readability Gradient Overlay (strong on left for text, clear on right for craft photo) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0c1a3d]/90 via-[#0c1a3d]/60 to-[#0c1a3d]/15"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0c1a3d]/55 to-transparent"
+        />
+
+        {/* Foreground Content aligned with navbar container */}
+        <div className="relative z-10 mx-auto flex h-full max-w-[1440px] items-center px-6 sm:px-14 lg:px-16">
+          <div className="flex max-w-xl flex-col gap-3.5 text-white">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white backdrop-blur-md">
                 <span aria-hidden="true" className="size-2 rounded-full bg-pb-tangerine" />
                 {slide.eyebrow}
               </span>
@@ -68,54 +83,51 @@ export function PromotionalCarousel({ onNavigate }: PromotionalCarouselProps) {
               </span>
             </div>
 
-            <h1 className="display-pb text-[clamp(2rem,4vw,3.25rem)] text-pb-ink max-w-xl">
+            <h1 className="display-pb text-[clamp(1.85rem,3.6vw,3.15rem)] text-white drop-shadow-sm">
               {slide.title}
             </h1>
 
-            <p className="text-sm sm:text-base leading-relaxed text-pb-ink-muted max-w-lg">
+            <p className="max-w-lg text-sm leading-relaxed text-white/85 sm:text-[15px]">
               {slide.description}
             </p>
-
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <PillButton
-                variant="zest"
-                onClick={() => onNavigate(slide.primaryPath)}
-              >
-                {slide.primaryCta}
-              </PillButton>
-              <PillButton
-                variant="glass"
-                onClick={() => onNavigate(slide.secondaryPath)}
-              >
-                {slide.secondaryCta}
-              </PillButton>
-            </div>
-          </div>
-
-          {/* Right Craft Photography */}
-          <div className="relative min-h-[240px] lg:min-h-full overflow-hidden">
-            <img
-              key={slide.id}
-              src={slide.image}
-              alt={slide.imageAlt}
-              className="h-full w-full object-cover transition-transform duration-700"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0c1a3d]/55 via-transparent to-transparent lg:bg-gradient-to-r lg:from-[#0c1a3d]/10 lg:via-transparent lg:to-transparent"
-            />
-            <span className="pallet-glass absolute bottom-4 left-4 right-4 sm:right-auto rounded-full px-4 py-2 text-xs font-semibold text-pb-ink shadow-card">
-              {slide.caption}
-            </span>
           </div>
         </div>
 
-        {/* Prev / Next Controls */}
+        {/* Bottom Caption & Slide Dots */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-20 mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-6 sm:px-14 lg:px-16">
+          <span className="hidden sm:inline-flex rounded-full border border-white/20 bg-[#0c1a3d]/45 px-3.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-md">
+            {slide.caption}
+          </span>
+
+          <div
+            className="pointer-events-auto ml-auto flex items-center gap-2 rounded-full border border-white/20 bg-[#0c1a3d]/45 px-3 py-1.5 backdrop-blur-md"
+            role="tablist"
+            aria-label="Carousel slides"
+          >
+            {PROMO_SLIDES.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={`Show slide ${i + 1}: ${s.title}`}
+                onClick={() => setIndex(i)}
+                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                  i === index
+                    ? "w-6 bg-pb-zest"
+                    : "w-2 bg-white/45 hover:bg-white/75"
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Edge Prev / Next Controls (kept clear of foreground text) */}
         <button
           type="button"
           onClick={goPrev}
           aria-label="Previous slide"
-          className="hidden sm:grid absolute left-3 top-1/2 -translate-y-1/2 z-20 size-10 place-items-center rounded-full bg-pb-paper/85 hover:bg-pb-paper border border-pb-border text-pb-ink shadow-card backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+          className="hidden sm:grid absolute left-3 top-1/2 z-20 size-9 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#0c1a3d]/40 text-white backdrop-blur-md transition-colors hover:bg-[#0c1a3d]/70 cursor-pointer"
         >
           <ChevronLeft className="size-5" />
         </button>
@@ -123,48 +135,10 @@ export function PromotionalCarousel({ onNavigate }: PromotionalCarouselProps) {
           type="button"
           onClick={goNext}
           aria-label="Next slide"
-          className="hidden sm:grid absolute right-3 top-1/2 -translate-y-1/2 z-20 size-10 place-items-center rounded-full bg-pb-paper/85 hover:bg-pb-paper border border-pb-border text-pb-ink shadow-card backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+          className="hidden sm:grid absolute right-3 top-1/2 z-20 size-9 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#0c1a3d]/40 text-white backdrop-blur-md transition-colors hover:bg-[#0c1a3d]/70 cursor-pointer"
         >
           <ChevronRight className="size-5" />
         </button>
-
-        {/* Slide Indicator Dots */}
-        <div
-          className="absolute bottom-4 right-5 z-20 hidden sm:flex items-center gap-2 rounded-full bg-pb-paper/75 backdrop-blur-sm border border-pb-border px-3 py-1.5"
-          role="tablist"
-          aria-label="Carousel slides"
-        >
-          {PROMO_SLIDES.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={i === index}
-              aria-label={`Show slide ${i + 1}: ${s.title}`}
-              onClick={() => setIndex(i)}
-              className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                i === index
-                  ? "w-6 bg-[#0c1a3d] dark:bg-pb-zest"
-                  : "w-2 bg-pb-ink-muted/40 hover:bg-pb-ink-muted"
-              }`}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Mobile Dots */}
-      <div className="mt-3 flex sm:hidden items-center justify-center gap-2">
-        {PROMO_SLIDES.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-label={`Show slide ${i + 1}`}
-            onClick={() => setIndex(i)}
-            className={`h-2 rounded-full transition-all cursor-pointer ${
-              i === index ? "w-6 bg-pb-ink" : "w-2 bg-pb-ink-muted/40"
-            }`}
-          />
-        ))}
       </div>
     </section>
   );

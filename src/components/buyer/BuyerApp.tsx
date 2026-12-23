@@ -15,6 +15,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   User,
   X,
@@ -50,6 +51,7 @@ import {
 import { BuyerFooter } from "./BuyerFooter.tsx";
 import { CategoryDrawer } from "./CategoryDrawer.tsx";
 import { CategoriesGridPage, CategorySection } from "./CategorySection.tsx";
+import { FilterSidebar } from "./FilterSidebar.tsx";
 import { ProfileDropdown } from "./ProfileDropdown.tsx";
 import { PromotionalCarousel } from "./PromotionalCarousel.tsx";
 import { SecondaryNavbar } from "./SecondaryNavbar.tsx";
@@ -151,6 +153,21 @@ export function BuyerApp(props: BuyerAppProps) {
 
   // Drawer & UI state
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [filterSidebarOpen, setFilterSidebarOpen] = useState(false);
+  const [lastProductOrigin, setLastProductOrigin] = useState<string>("/buyer/explore");
+
+  function openProduct(productId: string) {
+    setLastProductOrigin(window.location.pathname || "/buyer/explore");
+    onNavigate(`/buyer/products/${productId}`);
+  }
+
+  const productBackLabel = lastProductOrigin.includes("/category/")
+    ? "Back to Category"
+    : lastProductOrigin.includes("/saved")
+      ? "Back to Saved"
+      : lastProductOrigin.includes("/dashboard")
+        ? "Back to Home"
+        : "Back to Marketplace";
 
   // Search & filters state
   const [searchQuery, setSearchQuery] = useState("");
@@ -574,6 +591,13 @@ export function BuyerApp(props: BuyerAppProps) {
     (i) => quoteTab === "all" || i.status === quoteTab
   );
 
+  const activeFilterCount =
+    (stateFilter !== "all" ? 1 : 0) +
+    (artisanFilter !== "all" ? 1 : 0) +
+    (maxPrice < 25000 ? 1 : 0) +
+    (maxMoq < 100 ? 1 : 0) +
+    (onlyInStock ? 1 : 0);
+
   const resetAllFilters = () => {
     setSearchQuery("");
     setAiResult(null);
@@ -595,7 +619,7 @@ export function BuyerApp(props: BuyerAppProps) {
           {/* Top-left Logo */}
           <button
             type="button"
-            onClick={() => onNavigate("/buyer/dashboard")}
+            onClick={() => onNavigate("/")}
             className="flex items-center gap-2.5 cursor-pointer shrink-0 rounded-full py-1 pr-2 hover:bg-pb-paper/60 transition-colors"
           >
             <BrandMark className="w-8 h-8" />
@@ -614,7 +638,7 @@ export function BuyerApp(props: BuyerAppProps) {
               if (route !== "explore" && route !== "category") onNavigate("/buyer/explore");
               handleAISearch();
             }}
-            className="hidden md:flex flex-1 max-w-2xl items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card focus-within:ring-2 focus-within:ring-pb-zest"
+            className="hidden md:flex flex-1 items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card focus-within:ring-2 focus-within:ring-pb-zest"
             role="search"
           >
             <div className="relative flex-1 flex items-center">
@@ -751,13 +775,40 @@ export function BuyerApp(props: BuyerAppProps) {
         </div>
       </header>
 
-      {/* 2. SECONDARY CATEGORY NAVIGATION BAR */}
-      <SecondaryNavbar
-        activeCategorySlug={route === "category" ? selectedCategorySlug || null : null}
-        isArtisansActive={route === "artisans"}
-        onOpenDrawer={() => setDrawerOpen(true)}
-        onSelectCategory={(slug) => handleSelectCategory(slug)}
-        onOpenArtisans={() => onNavigate("/buyer/artisans")}
+      {/* 2. SECONDARY CATEGORY NAVIGATION BAR (hidden on categories, category detail, and product detail pages) */}
+      {route !== "categories" && route !== "category" && route !== "product-detail" && (
+        <SecondaryNavbar
+          activeCategorySlug={null}
+          isHomeActive={route === "dashboard"}
+          isArtisansActive={route === "artisans"}
+          onOpenDrawer={() => setDrawerOpen(true)}
+          onGoHome={() => onNavigate("/buyer/dashboard")}
+          onSelectCategory={(slug) => handleSelectCategory(slug)}
+          onOpenArtisans={() => onNavigate("/buyer/artisans")}
+        />
+      )}
+
+      {/* LEFT FILTER SIDEBAR (Blurred overlay) */}
+      <FilterSidebar
+        open={filterSidebarOpen}
+        onClose={() => setFilterSidebarOpen(false)}
+        values={{ stateFilter, artisanFilter, maxPrice, maxMoq, onlyInStock }}
+        availableStates={productStates}
+        availableArtisans={productArtisans}
+        onApply={(next) => {
+          setStateFilter(next.stateFilter);
+          setArtisanFilter(next.artisanFilter);
+          setMaxPrice(next.maxPrice);
+          setMaxMoq(next.maxMoq);
+          setOnlyInStock(next.onlyInStock);
+        }}
+        onReset={() => {
+          setStateFilter("all");
+          setArtisanFilter("all");
+          setMaxPrice(25000);
+          setMaxMoq(100);
+          setOnlyInStock(false);
+        }}
       />
 
       {/* 3. LEFT EXPANDABLE SIDEBAR DRAWER */}
@@ -797,14 +848,14 @@ export function BuyerApp(props: BuyerAppProps) {
         </div>
       )}
 
+      {/* FULL-WIDTH PROMOTIONAL BANNER (Homepage only, directly below secondary navbar) */}
+      {route === "dashboard" && <PromotionalCarousel onNavigate={onNavigate} />}
+
       {/* MAIN CONTENT */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-7">
         {/* ==================== 1. HOMEPAGE ==================== */}
         {route === "dashboard" && (
-          <div className="space-y-12 sm:space-y-14">
-            {/* Main Promotional Banner Carousel */}
-            <PromotionalCarousel onNavigate={onNavigate} />
-
+          <div className="space-y-10 sm:space-y-12">
             {/* Shop by Category Horizontal Row */}
             <CategorySection
               countsBySlug={categoryCounts}
@@ -859,7 +910,7 @@ export function BuyerApp(props: BuyerAppProps) {
                     product={p}
                     saved={isProductSaved(p)}
                     onToggleSave={() => handleToggleSave(p)}
-                    onOpen={() => onNavigate(`/buyer/products/${p.id}`)}
+                    onOpen={() => openProduct(p.id)}
                     onQuote={() => openQuoteModal(p)}
                   />
                 ))}
@@ -893,6 +944,7 @@ export function BuyerApp(props: BuyerAppProps) {
         {route === "categories" && (
           <CategoriesGridPage
             countsBySlug={categoryCounts}
+            onBack={() => onNavigate("/buyer/dashboard")}
             onSelectCategory={(slug) => handleSelectCategory(slug)}
             onSelectSubcategory={(slug, sub) => handleSelectCategory(slug, sub)}
           />
@@ -906,11 +958,11 @@ export function BuyerApp(props: BuyerAppProps) {
               {route === "category" && (
                 <button
                   type="button"
-                  onClick={() => onNavigate("/buyer/dashboard")}
+                  onClick={() => onNavigate("/buyer/categories")}
                   className="inline-flex w-fit items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-3.5 py-1.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
                 >
                   <ArrowLeft className="size-3.5" />
-                  <span>Back to Marketplace</span>
+                  <span>Back to Categories</span>
                 </button>
               )}
 
@@ -949,45 +1001,58 @@ export function BuyerApp(props: BuyerAppProps) {
               </div>
             </div>
 
-            {/* Subcategory Chips (Category Page) */}
-            {activeCategoryDef && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveSubcategory("all")}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    activeSubcategory === "all"
-                      ? "bg-pb-ink text-pb-paper"
-                      : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
-                  }`}
-                >
-                  All {activeCategoryDef.shortLabel}
-                </button>
-                {activeCategoryDef.subcategories.map((sub) => (
+            {/* Filter Button + Subcategory / Category Chips Row */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              <button
+                type="button"
+                onClick={() => setFilterSidebarOpen(true)}
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-[#0c1a3d] px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1b2f63] cursor-pointer"
+              >
+                <SlidersHorizontal className="size-3.5 text-pb-zest" />
+                <span>Filter</span>
+                {activeFilterCount > 0 && (
+                  <span className="grid size-5 place-items-center rounded-full bg-pb-zest text-[10px] font-bold text-[#0c1a3d]">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
+              <span aria-hidden="true" className="h-5 w-px bg-pb-border shrink-0 mx-0.5" />
+
+              {activeCategoryDef ? (
+                <>
                   <button
-                    key={sub}
                     type="button"
-                    onClick={() => setActiveSubcategory(sub)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      activeSubcategory === sub
-                        ? "bg-pb-zest text-[#0c1a3d]"
+                    onClick={() => setActiveSubcategory("all")}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      activeSubcategory === "all"
+                        ? "bg-pb-ink text-pb-paper"
                         : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
                     }`}
                   >
-                    {sub}
+                    All {activeCategoryDef.shortLabel}
                   </button>
-                ))}
-              </div>
-            )}
-
-            {/* Filter Bar */}
-            <div className="pallet-glass rounded-[20px] border border-pb-border p-4 sm:p-5 shadow-card space-y-4">
-              {route === "explore" && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeCategoryDef.subcategories.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      onClick={() => setActiveSubcategory(sub)}
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        activeSubcategory === sub
+                          ? "bg-pb-zest text-[#0c1a3d]"
+                          : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
+                      }`}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
                   <button
                     type="button"
                     onClick={() => setCategoryFilter("all")}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                       categoryFilter === "all"
                         ? "bg-pb-ink text-pb-paper"
                         : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
@@ -1000,7 +1065,7 @@ export function BuyerApp(props: BuyerAppProps) {
                       key={c.slug}
                       type="button"
                       onClick={() => setCategoryFilter(c.slug)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                         categoryFilter === c.slug
                           ? "bg-pb-ink text-pb-paper"
                           : "bg-pb-paper border border-pb-border text-pb-ink-muted hover:text-pb-ink"
@@ -1009,94 +1074,21 @@ export function BuyerApp(props: BuyerAppProps) {
                       {c.shortLabel}
                     </button>
                   ))}
-                </div>
+                </>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-pb-border/70">
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <select
-                    value={stateFilter}
-                    onChange={(e) => setStateFilter(e.target.value)}
-                    aria-label="Filter by state"
-                    className="h-9 px-3 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
-                  >
-                    <option value="all">All States</option>
-                    {productStates.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={artisanFilter}
-                    onChange={(e) => setArtisanFilter(e.target.value)}
-                    aria-label="Filter by artisan"
-                    className="h-9 px-3 rounded-full bg-pb-paper border border-pb-border text-xs font-semibold text-pb-ink cursor-pointer"
-                  >
-                    <option value="all">All Artisans</option>
-                    {productArtisans.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <label className="flex items-center gap-2 text-pb-ink-muted bg-pb-paper border border-pb-border rounded-full px-3 h-9">
-                    <span className="whitespace-nowrap">Max ₹{maxPrice.toLocaleString("en-IN")}</span>
-                    <input
-                      type="range"
-                      min={500}
-                      max={25000}
-                      step={500}
-                      value={maxPrice}
-                      onChange={(e) => setMaxPrice(Number(e.target.value))}
-                      className="w-20 accent-[#0c1a3d] cursor-pointer"
-                    />
-                  </label>
-
-                  <label className="flex items-center gap-2 text-pb-ink-muted bg-pb-paper border border-pb-border rounded-full px-3 h-9">
-                    <span className="whitespace-nowrap">MOQ ≤ {maxMoq}</span>
-                    <input
-                      type="range"
-                      min={3}
-                      max={100}
-                      step={1}
-                      value={maxMoq}
-                      onChange={(e) => setMaxMoq(Number(e.target.value))}
-                      className="w-16 accent-[#0c1a3d] cursor-pointer"
-                    />
-                  </label>
-
-                  <label className="inline-flex items-center gap-2 text-pb-ink-muted font-medium cursor-pointer pl-1">
-                    <input
-                      type="checkbox"
-                      checked={onlyInStock}
-                      onChange={(e) => setOnlyInStock(e.target.checked)}
-                      className="size-4 rounded accent-[#0c1a3d] cursor-pointer"
-                    />
-                    <span>In stock only</span>
-                  </label>
-                </div>
-
-                {(aiResult ||
-                  searchQuery ||
-                  categoryFilter !== "all" ||
-                  activeSubcategory !== "all" ||
-                  stateFilter !== "all" ||
-                  artisanFilter !== "all" ||
-                  maxPrice < 25000 ||
-                  maxMoq < 100 ||
-                  onlyInStock) && (
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="text-xs font-bold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-4 cursor-pointer"
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </div>
+              {(aiResult ||
+                searchQuery ||
+                activeFilterCount > 0 ||
+                activeSubcategory !== "all") && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="ml-auto shrink-0 pl-2 text-xs font-bold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-4 cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
 
             {aiError && (
@@ -1135,7 +1127,7 @@ export function BuyerApp(props: BuyerAppProps) {
                     product={p}
                     saved={isProductSaved(p)}
                     onToggleSave={() => handleToggleSave(p)}
-                    onOpen={() => onNavigate(`/buyer/products/${p.id}`)}
+                    onOpen={() => openProduct(p.id)}
                     onQuote={() => openQuoteModal(p)}
                   />
                 ))}
@@ -1149,11 +1141,11 @@ export function BuyerApp(props: BuyerAppProps) {
           <div className="space-y-6">
             <button
               type="button"
-              onClick={() => onNavigate("/buyer/explore")}
+              onClick={() => onNavigate(lastProductOrigin)}
               className="inline-flex items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-4 py-2 text-xs font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to Marketplace
+              {productBackLabel}
             </button>
 
             {!activeProduct ? (
@@ -1827,7 +1819,7 @@ export function BuyerApp(props: BuyerAppProps) {
                       product={p}
                       saved
                       onToggleSave={() => handleToggleSave(p)}
-                      onOpen={() => onNavigate(`/buyer/products/${p.id}`)}
+                      onOpen={() => openProduct(p.id)}
                       onQuote={() => openQuoteModal(p)}
                     />
                   ))}
