@@ -28,6 +28,8 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  health: () => requestJson<{ ok: boolean; service: string; geminiConfigured: boolean }>("/api/health"),
+
   bootstrap: () => requestJson<BootstrapPayload>("/api/bootstrap"),
 
   otpDemo: (phone: string, preferredLanguage: LanguageCode) =>
@@ -158,6 +160,23 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  enhanceImageCheck: (payload: {
+    imageBase64: string;
+    categoryHint?: CraftCategory;
+    language: LanguageCode;
+  }) =>
+    requestJson<{
+      jobId: string;
+      aiVisionAvailable: boolean;
+      externalBgRemovalConfigured: boolean;
+      mode: "gemini_vision_plus_on_device" | "on_device_only";
+      message: string;
+      analysis?: ImageAnalysisOutput;
+    }>("/api/ai/enhance-image", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   transcribeAudio: (payload: {
     audioBase64: string;
     mimeType: string;
@@ -173,7 +192,10 @@ export const api = {
     sourceLanguage: LanguageCode;
     imageBase64?: string;
   }) =>
-    requestJson<{ jobId: string; catalog: CatalogOutput }>("/api/ai/catalog", {
+    requestJson<{
+      jobId: string;
+      catalog: CatalogOutput & { dimensions?: string; technique?: string };
+    }>("/api/ai/catalog", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -186,12 +208,25 @@ export const api = {
     rawMaterialCost: number;
     laborHours: number;
     hourlyLaborRate: number;
+    manufacturingCost?: number;
     packagingCost: number;
     transportCost?: number;
     desiredMarginPct?: number;
+    moq?: number;
     language: LanguageCode;
   }) =>
-    requestJson<{ jobId: string; pricing: PricingResponse }>("/api/ai/pricing", {
+    requestJson<{
+      jobId: string;
+      pricing: PricingResponse & {
+        manufacturingCost?: number;
+        estimatedProfit?: number;
+        wholesalePrice?: number;
+        desiredMarginPct?: number;
+        moq?: number;
+        costPlusPrice?: number;
+        marketAnchorPrice?: number;
+      };
+    }>("/api/ai/pricing", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

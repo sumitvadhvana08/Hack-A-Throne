@@ -6,6 +6,7 @@ import { createServer as createViteServer } from "vite";
 import { isGeminiConfigured } from "./server/gemini.ts";
 import {
   analyzeProductImage,
+  enhanceImageStudioRequest,
   generateBilingualCatalog,
   runBuyerAISearch,
   suggestDynamicPrice,
@@ -83,7 +84,30 @@ app.post("/api/auth/otp-demo", (req, res) => {
 });
 
 app.patch("/api/artisans/:id", (req, res) => {
-  const updated = db.updateArtisan(req.params.id, req.body as Partial<Artisan>);
+  const body = req.body as Partial<Artisan>;
+  const safePatch: Partial<Artisan> = {};
+  if (typeof body.name === "string" && body.name.trim()) safePatch.name = body.name.trim();
+  if (typeof body.businessName === "string") safePatch.businessName = body.businessName.trim();
+  if (typeof body.cluster === "string" && body.cluster.trim()) safePatch.cluster = body.cluster.trim();
+  if (typeof body.state === "string" && body.state.trim()) safePatch.state = body.state.trim();
+  if (typeof body.craftFocus === "string") safePatch.craftFocus = body.craftFocus;
+  if (typeof body.contactPhone === "string") safePatch.contactPhone = body.contactPhone.trim();
+  if (body.preferredLanguage === "en" || body.preferredLanguage === "hi" || body.preferredLanguage === "gu") {
+    safePatch.preferredLanguage = body.preferredLanguage;
+  }
+  if (typeof body.productionCapacity === "string") safePatch.productionCapacity = body.productionCapacity.trim();
+  if (body.yearsOfExperience !== undefined && Number.isFinite(Number(body.yearsOfExperience))) {
+    safePatch.yearsOfExperience = Math.max(0, Math.min(90, Math.round(Number(body.yearsOfExperience))));
+  }
+  if (typeof body.productsManufactured === "string") safePatch.productsManufactured = body.productsManufactured.trim();
+  if (typeof body.certifications === "string") safePatch.certifications = body.certifications.trim();
+  if (typeof body.bio === "string") safePatch.bio = body.bio.trim();
+  if (typeof body.avatarUrl === "string" && body.avatarUrl.trim()) safePatch.avatarUrl = body.avatarUrl.trim();
+  // Keep admin console moderation updates working
+  if (typeof body.verifiedStatus === "string") safePatch.verifiedStatus = body.verifiedStatus;
+  if (typeof body.verifiedGI === "boolean") safePatch.verifiedGI = body.verifiedGI;
+
+  const updated = db.updateArtisan(req.params.id, safePatch);
   if (!updated) return res.status(404).json({ error: "Artisan not found." });
   return res.json({ artisan: updated });
 });
@@ -126,11 +150,13 @@ app.get("/api/products/:id", (req, res) => {
 
 app.post("/api/products", (req, res) => {
   const body = req.body as Partial<Product>;
-  if (!body.titleEn || !body.price) {
-    return res.status(400).json({ error: "Product title and price are required." });
+  if (!body.titleEn || !body.titleEn.trim() || !Number(body.price) || Number(body.price) <= 0) {
+    return res.status(400).json({ error: "Valid product title and positive selling price are required." });
   }
   const artisan = db.getArtisan(body.artisanId || "art-lakshmi") || db.getArtisans()[0];
   const now = new Date().toISOString();
+  const stockNum = Math.max(0, Math.round(Number(body.stock ?? 5)));
+  const priceNum = Math.max(1, Math.round(Number(body.price)));
   const product: Product = {
     id: `prod-${Date.now()}`,
     sku: `KS-${artisan.cluster.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 8999)}`,
@@ -140,7 +166,7 @@ app.post("/api/products", (req, res) => {
     state: artisan.state,
     category: (body.category || artisan.craftFocus) as CraftCategory,
     imageUrl: body.imageUrl || "/src/assets/images/craft_banarasi_silk_1797765146892.jpg",
-    originalImageUrl: body.originalImageUrl,
+    originalImageUrl: body.originalImageUrl || body.imageUrl,
     titleEn: body.titleEn.trim(),
     titleHi: (body.titleHi || body.titleEn).trim(),
     descriptionEn: (body.descriptionEn || "").trim(),
@@ -150,26 +176,28 @@ app.post("/api/products", (req, res) => {
     tags: Array.isArray(body.tags) ? body.tags : [],
     materials: Array.isArray(body.materials) ? body.materials : [],
     color: body.color || "Natural",
-    dimensions: body.dimensions || "Standard craft size",
-    weight: body.weight || "500 g",
-    productionDays: Number(body.productionDays || 10),
+    dimensions: body.dimensions || "",
+    weight: body.weight || "",
+    productionDays: Math.max(1, Number(body.productionDays || 10)),
     hsnCode: body.hsnCode || "5007",
     gemCategory: body.gemCategory || "Handicrafts & Artisanal Goods",
-    rawMaterialCost: Number(body.rawMaterialCost || 0),
-    laborHours: Number(body.laborHours || 1),
-    hourlyLaborRate: Number(body.hourlyLaborRate || 60),
-    packagingCost: Number(body.packagingCost || 0),
-    transportCost: Number(body.transportCost || 0),
-    suggestedPrice: Number(body.suggestedPrice || body.price),
-    priceRangeMin: Number(body.priceRangeMin || body.price * 0.88),
-    priceRangeMax: Number(body.priceRangeMax || body.price * 1.12),
-    price: Number(body.price),
-    moq: Number(body.moq || 1),
-    stock: Number(body.stock ?? 5),
-    inStock: (body.stock ?? 5) > 0,
+    rawMaterialCost: Math.max(0, Number(body.rawMaterialCost || 0)),
+    laborHours: Math.max(0, Number(body.laborHours || 1)),
+    hourlyLaborRate: Math.max(0, Number(body.hourlyLaborRate || 60)),
+    packagingCost: Math.max(0, Number(body.packagingCost || 0)),
+    transportCost: Math.max(0, Number(body.transportCost || 0)),
+    manufacturingCost: Math.max(0, Number(body.manufacturingCost || 0)),
+    suggestedPrice: Math.max(0, Number(body.suggestedPrice || priceNum)),
+    priceRangeMin: Math.max(0, Number(body.priceRangeMin || priceNum * 0.88)),
+    priceRangeMax: Math.max(0, Number(body.priceRangeMax || priceNum * 1.12)),
+    price: priceNum,
+    wholesalePrice: body.wholesalePrice !== undefined ? Math.max(1, Math.round(Number(body.wholesalePrice))) : Math.round(priceNum * 0.9),
+    moq: Math.max(1, Math.round(Number(body.moq || 1))),
+    stock: stockNum,
+    inStock: stockNum > 0,
     published: body.published !== false,
     moderated: true,
-    status: body.published === false ? "draft" : "published",
+    status: body.published === false ? "draft" : stockNum > 0 ? "published" : "out_of_stock",
     dataOrigin: body.dataOrigin || "live_gemini",
     createdAt: now,
     updatedAt: now,
@@ -184,7 +212,30 @@ app.post("/api/products", (req, res) => {
 });
 
 app.patch("/api/products/:id", (req, res) => {
-  const updated = db.updateProduct(req.params.id, req.body as Partial<Product>);
+  const existing = db.getProduct(req.params.id);
+  if (!existing) return res.status(404).json({ error: "Product not found." });
+  const body = req.body as Partial<Product>;
+  const patch: Partial<Product> = { ...body };
+  // Never overwrite saved originalImageUrl unless explicitly provided with a non-empty value
+  if (!body.originalImageUrl && existing.originalImageUrl) {
+    patch.originalImageUrl = existing.originalImageUrl;
+  } else if (!body.originalImageUrl && body.imageUrl && !existing.originalImageUrl) {
+    patch.originalImageUrl = existing.imageUrl;
+  }
+  if (body.price !== undefined && Number(body.price) <= 0) {
+    return res.status(400).json({ error: "Selling price must be greater than zero." });
+  }
+  if (body.stock !== undefined) {
+    const stockNum = Math.max(0, Math.round(Number(body.stock)));
+    patch.stock = stockNum;
+    patch.inStock = stockNum > 0;
+    if (stockNum === 0 && (body.published ?? existing.published)) {
+      patch.status = "out_of_stock";
+    } else if (stockNum > 0 && existing.status === "out_of_stock") {
+      patch.status = (body.published ?? existing.published) ? "published" : "draft";
+    }
+  }
+  const updated = db.updateProduct(req.params.id, patch);
   if (!updated) return res.status(404).json({ error: "Product not found." });
   return res.json({ product: updated });
 });
@@ -347,6 +398,20 @@ app.post("/api/ai/analyze-image", async (req, res) => {
     return res.json({ jobId: job.id, analysis: result });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Image analysis failed.";
+    db.updateJob(job.id, "failed", msg);
+    return res.status(502).json({ error: msg, jobId: job.id });
+  }
+});
+
+app.post("/api/ai/enhance-image", async (req, res) => {
+  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
+  const job = db.createJob("image_analysis");
+  try {
+    const result = await enhanceImageStudioRequest(req.body);
+    db.updateJob(job.id, "completed");
+    return res.json({ jobId: job.id, ...result });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Image enhancement check failed.";
     db.updateJob(job.id, "failed", msg);
     return res.status(502).json({ error: msg, jobId: job.id });
   }

@@ -1,0 +1,437 @@
+/* Scoped strictly to the Artisan / Seller workspace (.seller-root)
+ * and the Artisan Studio Wizard modal (.seller-modal).
+ * Mirrors the exact visual design language of the Landing Page
+ * (landing/landing.css) in both Light and Dark modes without modifying
+ * global styles or unrelated pages.
+ */
+
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap");
+
+.seller-root,
+.seller-modal {
+  --pb-ink: #0c1a3d;
+  --pb-ink-soft: #24386e;
+  --pb-ink-muted: #56617e;
+  --pb-ice: #e2edfb;
+  --pb-mist: #f2f7fd;
+  --pb-paper: #ffffff;
+  --pb-zest: #c6f03a;
+  --pb-tangerine: #ff7a2f;
+  --pb-blush: #ff9fd0;
+  --pb-border: #e3e9f3;
+  --pb-glass-bg: rgb(255 255 255 / 0.78);
+  --pb-glass-border: rgb(255 255 255 / 0.88);
+  --seller-canvas-top: #e2edfb;
+  --seller-canvas-bottom: #f7faff;
+  --seller-card-bg: #ffffff;
+  --seller-card-sub: #f2f7fd;
+  --seller-input-bg: #ffffff;
+  --seller-input-border: #d5dfef;
+  --seller-hero-bg: #0c1a3d;
+  --seller-hero-ink: #ffffff;
+  --seller-hero-muted: rgb(255 255 255 / 0.76);
+  --seller-hero-border: rgb(255 255 255 / 0.14);
+  --seller-chip-active-bg: #0c1a3d;
+  --seller-chip-active-ink: #ffffff;
+  --seller-shadow-card: 0 1px 2px rgb(12 26 61 / 0.04), 0 14px 36px -18px rgb(12 26 61 / 0.14);
+  --seller-shadow-float: 0 4px 14px rgb(12 26 61 / 0.06), 0 24px 48px -20px rgb(12 26 61 / 0.18);
+  --seller-success: #0d8a5f;
+  --seller-success-bg: #e7f7f0;
+  --seller-success-border: #b8e8d4;
+  --seller-warn: #9a5700;
+  --seller-warn-bg: #fff5e5;
+  --seller-warn-border: #f8d8a2;
+  --seller-danger: #b42318;
+  --seller-danger-bg: #fef0ef;
+  --seller-danger-border: #f8c6c2;
+  --seller-info: #1d4ed8;
+  --seller-info-bg: #ebf2ff;
+  --seller-info-border: #c6d9ff;
+  --seller-indigo: #4338ca;
+  --seller-indigo-bg: #eef0ff;
+  --seller-indigo-border: #cfd4ff;
+  color: var(--pb-ink);
+  font-family: "Inter", "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Gujarati", system-ui, -apple-system, sans-serif;
+}
+
+:root.dark .seller-root,
+:root.dark .seller-modal {
+  --pb-ink: #f5f7fb;
+  --pb-ink-soft: #d4dce9;
+  --pb-ink-muted: #9faec6;
+  --pb-ice: #0b0e15;
+  --pb-mist: #181f2c;
+  --pb-paper: #121722;
+  --pb-zest: #c6f03a;
+  --pb-tangerine: #ff8642;
+  --pb-blush: #ff9fd0;
+  --pb-border: rgb(255 255 255 / 0.12);
+  --pb-glass-bg: rgb(16 20 30 / 0.86);
+  --pb-glass-border: rgb(255 255 255 / 0.14);
+  --seller-canvas-top: #0b0e15;
+  --seller-canvas-bottom: #0f1420;
+  --seller-card-bg: #141a26;
+  --seller-card-sub: #1c2434;
+  --seller-input-bg: #0f141f;
+  --seller-input-border: rgb(255 255 255 / 0.16);
+  --seller-hero-bg: #171f31;
+  --seller-hero-ink: #f5f7fb;
+  --seller-hero-muted: #b6c2d6;
+  --seller-hero-border: rgb(198 240 58 / 0.24);
+  --seller-chip-active-bg: #c6f03a;
+  --seller-chip-active-ink: #0c1a3d;
+  --seller-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 16px 38px -18px rgb(0 0 0 / 0.65);
+  --seller-shadow-float: 0 4px 16px rgb(0 0 0 / 0.42), 0 28px 56px -22px rgb(0 0 0 / 0.72);
+  --seller-success: #4ade9c;
+  --seller-success-bg: rgb(16 185 129 / 0.14);
+  --seller-success-border: rgb(74 222 156 / 0.3);
+  --seller-warn: #fbbf24;
+  --seller-warn-bg: rgb(245 158 11 / 0.14);
+  --seller-warn-border: rgb(251 191 36 / 0.3);
+  --seller-danger: #f87171;
+  --seller-danger-bg: rgb(239 68 68 / 0.14);
+  --seller-danger-border: rgb(248 113 113 / 0.3);
+  --seller-info: #7aa6f7;
+  --seller-info-bg: rgb(99 149 242 / 0.16);
+  --seller-info-border: rgb(122 166 247 / 0.32);
+  --seller-indigo: #a5b4fc;
+  --seller-indigo-bg: rgb(99 102 241 / 0.18);
+  --seller-indigo-border: rgb(165 180 252 / 0.32);
+  color-scheme: dark;
+}
+
+.seller-canvas {
+  background: linear-gradient(180deg, var(--seller-canvas-top) 0%, var(--seller-canvas-bottom) 380px, var(--seller-canvas-bottom) 100%);
+  color: var(--pb-ink);
+  min-height: 100vh;
+}
+
+.seller-sidebar {
+  background: var(--pb-glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-right: 1px solid var(--pb-border);
+}
+
+.seller-topbar {
+  background: var(--pb-glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid var(--pb-border);
+}
+
+.seller-card {
+  background: var(--seller-card-bg);
+  border: 1px solid var(--pb-border);
+  border-radius: 24px;
+  box-shadow: var(--seller-shadow-card);
+  color: var(--pb-ink);
+}
+
+.seller-card-sub {
+  background: var(--seller-card-sub);
+  border: 1px solid var(--pb-border);
+  border-radius: 18px;
+  color: var(--pb-ink);
+}
+
+.seller-hero-panel {
+  background: var(--seller-hero-bg);
+  color: var(--seller-hero-ink);
+  border: 1px solid var(--seller-hero-border);
+  border-radius: 28px;
+  box-shadow: var(--seller-shadow-float);
+}
+
+.seller-hero-muted {
+  color: var(--seller-hero-muted);
+}
+
+.seller-input,
+.seller-select,
+.seller-textarea {
+  background: var(--seller-input-bg);
+  border: 1px solid var(--seller-input-border);
+  color: var(--pb-ink);
+  border-radius: 14px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.seller-input::placeholder,
+.seller-textarea::placeholder {
+  color: var(--pb-ink-muted);
+  opacity: 0.85;
+}
+
+.seller-input:focus,
+.seller-select:focus,
+.seller-textarea:focus {
+  outline: none;
+  border-color: #477fe8;
+  box-shadow: 0 0 0 3px rgb(71 127 232 / 0.2);
+}
+
+:root.dark .seller-select option,
+:root.dark .seller-root select option,
+:root.dark .seller-modal select option {
+  background-color: #141a26;
+  color: #f5f7fb;
+}
+
+.seller-btn-primary {
+  background: var(--pb-zest);
+  color: #0c1a3d;
+  border: 1px solid rgb(12 26 61 / 0.08);
+  font-weight: 700;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.seller-btn-primary:hover:not(:disabled) {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+
+.seller-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.seller-btn-ink {
+  background: var(--seller-chip-active-bg);
+  color: var(--seller-chip-active-ink);
+  font-weight: 600;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.seller-btn-ink:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.seller-btn-ink:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.seller-btn-secondary {
+  background: var(--seller-card-sub);
+  color: var(--pb-ink);
+  border: 1px solid var(--pb-border);
+  font-weight: 600;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.seller-btn-secondary:hover:not(:disabled) {
+  border-color: var(--pb-ink-muted);
+}
+
+.seller-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.seller-btn-tangerine {
+  background: var(--pb-tangerine);
+  color: #0c1a3d;
+  font-weight: 700;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.seller-btn-tangerine:hover:not(:disabled) {
+  filter: brightness(0.96);
+  transform: translateY(-1px);
+}
+
+.seller-nav-item {
+  color: var(--pb-ink-muted);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.seller-nav-item:hover {
+  background: var(--seller-card-sub);
+  color: var(--pb-ink);
+}
+
+.seller-nav-item-active {
+  background: var(--seller-chip-active-bg);
+  color: var(--seller-chip-active-ink);
+  font-weight: 700;
+  box-shadow: 0 6px 18px -10px rgb(12 26 61 / 0.35);
+}
+
+/* Status Badges with guaranteed Light + Dark contrast */
+.seller-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.seller-badge-success {
+  color: var(--seller-success);
+  background: var(--seller-success-bg);
+  border-color: var(--seller-success-border);
+}
+
+.seller-badge-warn {
+  color: var(--seller-warn);
+  background: var(--seller-warn-bg);
+  border-color: var(--seller-warn-border);
+}
+
+.seller-badge-danger {
+  color: var(--seller-danger);
+  background: var(--seller-danger-bg);
+  border-color: var(--seller-danger-border);
+}
+
+.seller-badge-info {
+  color: var(--seller-info);
+  background: var(--seller-info-bg);
+  border-color: var(--seller-info-border);
+}
+
+.seller-badge-indigo {
+  color: var(--seller-indigo);
+  background: var(--seller-indigo-bg);
+  border-color: var(--seller-indigo-border);
+}
+
+.seller-badge-neutral {
+  color: var(--pb-ink-muted);
+  background: var(--seller-card-sub);
+  border-color: var(--pb-border);
+}
+
+/* Alert banners */
+.seller-alert-warn {
+  color: var(--seller-warn);
+  background: var(--seller-warn-bg);
+  border: 1px solid var(--seller-warn-border);
+}
+
+.seller-alert-danger {
+  color: var(--seller-danger);
+  background: var(--seller-danger-bg);
+  border: 1px solid var(--seller-danger-border);
+}
+
+.seller-alert-success {
+  color: var(--seller-success);
+  background: var(--seller-success-bg);
+  border: 1px solid var(--seller-success-border);
+}
+
+.seller-alert-info {
+  color: var(--seller-info);
+  background: var(--seller-info-bg);
+  border: 1px solid var(--seller-info-border);
+}
+
+/* Ensure nested VoiceButton adapts seamlessly to dark mode inside Seller */
+:root.dark .seller-root button[aria-label="Listen"],
+:root.dark .seller-root button[aria-label="Stop audio"],
+:root.dark .seller-modal button[aria-label="Listen"],
+:root.dark .seller-modal button[aria-label="Stop audio"] {
+  background-color: #1c2434;
+  border-color: rgb(255 255 255 / 0.16);
+  color: #f5f7fb;
+}
+
+.seller-display {
+  font-family: "Plus Jakarta Sans", "Inter", "Noto Sans Devanagari", "Noto Sans Gujarati", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.seller-modal-surface {
+  background: var(--seller-card-bg);
+  color: var(--pb-ink);
+  border: 1px solid var(--pb-border);
+  box-shadow: var(--seller-shadow-float);
+}
+
+.seller-divider {
+  border-color: var(--pb-border);
+}
+
+.seller-mobile-nav {
+  background: var(--pb-glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  border-top: 1px solid var(--pb-border);
+}
+
+.seller-checker-bg {
+  background-image:
+    linear-gradient(45deg, rgb(128 138 158 / 0.12) 25%, transparent 25%),
+    linear-gradient(-45deg, rgb(128 138 158 / 0.12) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgb(128 138 158 / 0.12) 75%),
+    linear-gradient(-45deg, transparent 75%, rgb(128 138 158 / 0.12) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.seller-pulse-ring {
+  animation: seller-pulse 1.5s ease-out infinite;
+}
+
+@keyframes seller-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgb(239 68 68 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 0);
+  }
+}
+
+/* Override global text-ink-muted safety inside seller */
+.seller-root .seller-muted,
+.seller-modal .seller-muted {
+  color: var(--pb-ink-muted);
+}
+
+.seller-root .seller-heading,
+.seller-modal .seller-heading {
+  color: var(--pb-ink);
+}
+
+/* Accessible large slider styling */
+.seller-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--pb-border);
+  outline: none;
+}
+
+.seller-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #477fe8;
+  border: 2px solid #ffffff;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(12 26 61 / 0.28);
+}
+
+.seller-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #477fe8;
+  border: 2px solid #ffffff;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(12 26 61 / 0.28);
+}
