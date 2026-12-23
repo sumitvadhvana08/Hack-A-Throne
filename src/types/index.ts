@@ -15,10 +15,12 @@ export type UserRole = "guest" | "seller" | "buyer" | "admin";
 export interface Artisan {
   id: string;
   name: string;
+  businessName?: string;
   cluster: string;
   state: string;
   craftFocus: CraftCategory;
   phoneMasked: string;
+  contactPhone?: string;
   preferredLanguage: LanguageCode;
   verifiedGI: boolean;
   verifiedStatus: "verified" | "pending" | "standard";
@@ -27,6 +29,9 @@ export interface Artisan {
   completedOrders: number;
   activeListings: number;
   productionCapacity: string;
+  yearsOfExperience?: number;
+  productsManufactured?: string;
+  certifications?: string;
   bio: string;
   avatarUrl: string;
 }
@@ -76,6 +81,8 @@ export interface Product {
   priceRangeMin: number;
   priceRangeMax: number;
   price: number;
+  wholesalePrice?: number;
+  manufacturingCost?: number;
   moq: number;
   stock: number;
   inStock: boolean;

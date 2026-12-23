@@ -175,13 +175,18 @@ export async function generateBilingualCatalog(params: {
     type: "text",
     text: `Artisan voice note (${langName}): "${params.transcript}"
 
-Generate a professional B2B craft listing in crisp English and clear natural Hindi using ONLY extracted facts (never invent GI certifications or unstated guarantees). Include an accurate 4-digit Indian HSN code, color, materials, and one short warm confirmation sentence in ${langName}.`,
+Generate a professional B2B craft listing in crisp English and clear natural Hindi.
+STRICT HONESTY RULES:
+- Use ONLY facts explicitly mentioned by the artisan or clearly visible in the image.
+- NEVER invent GI certifications, government approvals, dimensions, weights, materials, or manufacturing techniques that were not provided.
+- If dimensions or weight were not stated, omit them (leave empty string).
+- Return an accurate 4-digit Indian HSN code, color (only if stated/visible), materials list, technique (only if stated), and one short warm confirmation sentence in ${langName}.`,
   });
 
   const interaction = await ai.interactions.create({
     model: "gemini-helium",
     system_instruction:
-      "You are an Indian handicraft cataloging specialist turning short regional voice notes into SEO-ready bilingual B2B marketplace listings.",
+      "You are an Indian handicraft cataloging specialist turning short regional voice notes into accurate, SEO-ready bilingual B2B marketplace listings without fabricating any specifications.",
     input: contentBlocks,
     response_format: {
       type: "text",
@@ -200,6 +205,8 @@ Generate a professional B2B craft listing in crisp English and clear natural Hin
           category: { type: "string", enum: ["textile", "pottery", "metalwork", "wood", "jewelry"] },
           materials: { type: "array", items: { type: "string" } },
           color: { type: "string" },
+          dimensions: { type: "string" },
+          technique: { type: "string" },
           hsnCode: { type: "string" },
           gemCategory: { type: "string" },
           artisanConfirmText: { type: "string" },
@@ -237,6 +244,16 @@ Generate a professional B2B craft listing in crisp English and clear natural Hin
   };
 }
 
+export interface ExtendedPricingResponse extends PricingResponse {
+  manufacturingCost: number;
+  estimatedProfit: number;
+  wholesalePrice: number;
+  desiredMarginPct: number;
+  moq: number;
+  costPlusPrice: number;
+  marketAnchorPrice: number;
+}
+
 export async function suggestDynamicPrice(params: {
   title: string;
   description: string;
@@ -245,11 +262,13 @@ export async function suggestDynamicPrice(params: {
   rawMaterialCost: number;
   laborHours: number;
   hourlyLaborRate: number;
+  manufacturingCost?: number;
   packagingCost: number;
   transportCost?: number;
   desiredMarginPct?: number;
+  moq?: number;
   language: LanguageCode;
-}): Promise<PricingResponse> {
+}): Promise<ExtendedPricingResponse> {
   const comparablesRaw = db.getComparables();
   const queryText = `${params.title} ${params.description} ${params.materials.join(" ")}`.toLowerCase();
 
@@ -265,11 +284,15 @@ export async function suggestDynamicPrice(params: {
     .sort((a, b) => b.similarityScore - a.similarityScore)
     .slice(0, 3);
 
-  const rawMaterial = Math.max(0, Math.round(params.rawMaterialCost));
-  const labor = Math.max(0, Math.round(params.laborHours * params.hourlyLaborRate));
-  const packaging = Math.max(0, Math.round(params.packagingCost));
-  const transport = Math.max(0, Math.round(params.transportCost || 0));
-  const baseFloorCost = rawMaterial + labor + packaging + transport;
+  const rawMaterial = Math.max(0, Math.round(Number(params.rawMaterialCost) || 0));
+  const labor = Math.max(0, Math.round((Number(params.laborHours) || 0) * (Number(params.hourlyLaborRate) || 0)));
+  const manufacturingCost = Math.max(0, Math.round(Number(params.manufacturingCost) || 0));
+  const packaging = Math.max(0, Math.round(Number(params.packagingCost) || 0));
+  const transport = Math.max(0, Math.round(Number(params.transportCost) || 0));
+  const moq = Math.max(1, Math.round(Number(params.moq) || 5));
+  const desiredMarginPct = Math.max(0, Math.min(150, Number(params.desiredMarginPct ?? 35)));
+
+  const baseFloorCost = rawMaterial + labor + manufacturingCost + packaging + transport;
 
   const weightSum = scored.reduce((s, c) => s + c.similarityScore, 0) || 1;
   const comparableAvg = scored.reduce((s, c) => s + c.price * c.similarityScore, 0) / weightSum;
@@ -277,28 +300,66 @@ export async function suggestDynamicPrice(params: {
     scored.reduce((s, c) => s + c.demandTrendPct * c.similarityScore, 0) / weightSum
   );
 
-  const targetMarginRatio = 1 + Math.max(15, Math.min(80, params.desiredMarginPct || 38)) / 100;
-  const costPlusTarget = Math.round(baseFloorCost * targetMarginRatio);
-  const marketAnchor = Math.round(comparableAvg * (1 + trendAdjustmentPct / 200));
+  // Transparent cost-plus calculation respecting artisan's desired margin
+  const costPlusPrice = Math.round((baseFloorCost * (1 + desiredMarginPct / 100)) / 10) * 10;
+  // Market anchor from illustrative reference items (only blended when cost is non-zero)
+  const marketAnchorPrice = Math.round((comparableAvg * (1 + trendAdjustmentPct / 200)) / 10) * 10;
 
-  const blendedPrice = Math.round((costPlusTarget * 0.5 + marketAnchor * 0.5) / 10) * 10;
-  const suggestedPrice = Math.max(Math.round((baseFloorCost * 1.2) / 10) * 10, blendedPrice);
+  const rawSuggested =
+    baseFloorCost > 0
+      ? Math.round((costPlusPrice * 0.65 + marketAnchorPrice * 0.35) / 10) * 10
+      : marketAnchorPrice;
+
+  // Never suggest below cost floor + 10%
+  const suggestedPrice = Math.max(Math.round((baseFloorCost * 1.1) / 10) * 10, rawSuggested);
 
   const fairRangeMin = Math.max(
-    Math.round((baseFloorCost * 1.12) / 10) * 10,
-    Math.round((suggestedPrice * 0.88) / 10) * 10
+    Math.round((baseFloorCost * 1.08) / 10) * 10,
+    Math.round((suggestedPrice * 0.9) / 10) * 10
   );
-  const fairRangeMax = Math.round((suggestedPrice * 1.14) / 10) * 10;
-  const fairMargin = Math.max(0, suggestedPrice - baseFloorCost);
-  const marginPct = baseFloorCost > 0 ? Math.round((fairMargin / baseFloorCost) * 100) : 0;
+  const fairRangeMax = Math.round((suggestedPrice * 1.15) / 10) * 10;
+  const estimatedProfit = Math.max(0, suggestedPrice - baseFloorCost);
+  const marginPct = suggestedPrice > 0 ? Math.round((estimatedProfit / suggestedPrice) * 100) : 0;
+
+  // Wholesale price based on MOQ tier, protected above cost floor + 5%
+  const wholesaleDiscount = moq >= 50 ? 0.14 : moq >= 20 ? 0.11 : moq >= 10 ? 0.08 : 0.06;
+  const wholesalePrice = Math.max(
+    Math.round((baseFloorCost * 1.05) / 10) * 10,
+    Math.round((suggestedPrice * (1 - wholesaleDiscount)) / 10) * 10
+  );
+
+  const tierMin1 = Math.max(moq, 10);
+  const tierMin2 = Math.max(tierMin1 + 15, 25);
+  const tierMin3 = Math.max(tierMin2 + 25, 50);
 
   const bulkTiers = [
-    { minQty: 10, discountPct: 6, unitPrice: Math.round((suggestedPrice * 0.94) / 10) * 10 },
-    { minQty: 25, discountPct: 11, unitPrice: Math.max(Math.round(baseFloorCost * 1.1), Math.round((suggestedPrice * 0.89) / 10) * 10) },
-    { minQty: 100, discountPct: 16, unitPrice: Math.max(Math.round(baseFloorCost * 1.08), Math.round((suggestedPrice * 0.84) / 10) * 10) },
+    {
+      minQty: tierMin1,
+      discountPct: 6,
+      unitPrice: Math.max(Math.round((baseFloorCost * 1.06) / 10) * 10, Math.round((suggestedPrice * 0.94) / 10) * 10),
+    },
+    {
+      minQty: tierMin2,
+      discountPct: 11,
+      unitPrice: Math.max(Math.round((baseFloorCost * 1.04) / 10) * 10, Math.round((suggestedPrice * 0.89) / 10) * 10),
+    },
+    {
+      minQty: tierMin3,
+      discountPct: 16,
+      unitPrice: Math.max(Math.round((baseFloorCost * 1.02) / 10) * 10, Math.round((suggestedPrice * 0.84) / 10) * 10),
+    },
   ];
 
-  let reasonText = buildLocalReason(params.language, fairRangeMin, fairRangeMax, suggestedPrice, trendAdjustmentPct);
+  let reasonText = buildLocalReason(
+    params.language,
+    baseFloorCost,
+    desiredMarginPct,
+    fairRangeMin,
+    fairRangeMax,
+    suggestedPrice,
+    wholesalePrice,
+    trendAdjustmentPct
+  );
   let aiReasoningUsed = false;
 
   if (isGeminiConfigured()) {
@@ -308,7 +369,7 @@ export async function suggestDynamicPrice(params: {
         model: "gemini-helium",
         system_instruction:
           "You explain craft pricing warmly in 2 short, plain sentences for an artisan. No jargon, no markdown. Clearly note that comparables are illustrative estimates.",
-        input: `Product: ${params.title}. Cost floor: ₹${baseFloorCost}. Suggested price: ₹${suggestedPrice}. Illustrative comparable range: ₹${fairRangeMin}–₹${fairRangeMax}. Estimated demand trend: +${trendAdjustmentPct}%. Write strictly in simple ${langName}.`,
+        input: `Product: ${params.title}. Total production cost: ₹${baseFloorCost} (materials ₹${rawMaterial}, labour ₹${labor}, manufacturing ₹${manufacturingCost}, pack ₹${packaging}, transport ₹${transport}). Target markup: ${desiredMarginPct}%. Cost-plus: ₹${costPlusPrice}. Suggested retail: ₹${suggestedPrice}. Wholesale (MOQ ${moq}): ₹${wholesalePrice}. Illustrative comparable range: ₹${fairRangeMin}–₹${fairRangeMax}. Estimated demand trend: +${trendAdjustmentPct}%. Write strictly in simple ${langName}.`,
         generation_config: { thinking_level: "minimal" },
         store: false,
       });
@@ -328,7 +389,14 @@ export async function suggestDynamicPrice(params: {
     trendAdjustmentPct,
     baseFloorCost,
     marginPct,
-    breakdown: { rawMaterial, labor, packaging, transport, fairMargin },
+    manufacturingCost,
+    estimatedProfit,
+    wholesalePrice,
+    desiredMarginPct,
+    moq,
+    costPlusPrice,
+    marketAnchorPrice,
+    breakdown: { rawMaterial, labor, packaging, transport, fairMargin: estimatedProfit },
     bulkTiers,
     comparables: scored,
     reasonText,
@@ -337,16 +405,65 @@ export async function suggestDynamicPrice(params: {
   };
 }
 
-function buildLocalReason(lang: LanguageCode, min: number, max: number, suggested: number, trend: number): string {
+function buildLocalReason(
+  lang: LanguageCode,
+  totalCost: number,
+  targetMargin: number,
+  min: number,
+  max: number,
+  suggested: number,
+  wholesale: number,
+  trend: number
+): string {
   const fmt = (n: number) => `₹${n.toLocaleString("en-IN")}`;
   switch (lang) {
     case "hi":
-      return `अनुमानित संदर्भ डेटा के अनुसार ऐसी वस्तुएँ ${fmt(min)} से ${fmt(max)} के बीच बिकती हैं। आपकी लागत और +${trend}% मांग को देखते हुए ${fmt(suggested)} उचित कीमत है।`;
+      return `आपकी कुल लागत ${fmt(totalCost)} और ${targetMargin}% लक्ष्य मुनाफे को +${trend}% अनुमानित मांग व संदर्भ भाव (${fmt(min)}–${fmt(max)}) के साथ मिलाकर ${fmt(suggested)} उचित बिक्री कीमत और ${fmt(wholesale)} थोक कीमत निकाली गई है।`;
     case "gu":
-      return `સંદર્ભ ડેટા મુજબ આ પ્રકારની વસ્તુઓ ${fmt(min)} થી ${fmt(max)} વચ્ચે વેચાય છે. તમારો ખર્ચ અને +${trend}% માંગ જોતાં ${fmt(suggested)} યોગ્ય ભાવ છે.`;
+      return `તમારો કુલ ખર્ચ ${fmt(totalCost)} અને ${targetMargin}% નફાના લક્ષ્યને +${trend}% અંદાજિત માંગ અને સંદર્ભ ભાવ (${fmt(min)}–${fmt(max)}) સાથે મેળવીને ${fmt(suggested)} વેચાણ ભાવ અને ${fmt(wholesale)} જથ્થાબંધ ભાવ ગણાયો છે.`;
     default:
-      return `Based on illustrative reference comparables, similar items range between ${fmt(min)} and ${fmt(max)}. With your costs and +${trend}% demand estimate, ${fmt(suggested)} protects a fair margin.`;
+      return `Combining your total production cost (${fmt(totalCost)}) + ${targetMargin}% target markup with illustrative market reference items (${fmt(min)}–${fmt(max)}, +${trend}% demand estimate) yields ${fmt(suggested)} retail and ${fmt(wholesale)} wholesale.`;
   }
+}
+
+export async function enhanceImageStudioRequest(params: {
+  imageBase64: string;
+  categoryHint?: CraftCategory;
+  language: LanguageCode;
+}): Promise<{
+  aiVisionAvailable: boolean;
+  externalBgRemovalConfigured: boolean;
+  mode: "gemini_vision_plus_on_device" | "on_device_only";
+  message: string;
+  analysis?: ImageAnalysisOutput;
+}> {
+  if (!isGeminiConfigured()) {
+    return {
+      aiVisionAvailable: false,
+      externalBgRemovalConfigured: false,
+      mode: "on_device_only",
+      message:
+        params.language === "hi"
+          ? "सर्वर पर बाहरी AI बैकग्राउंड-रिमूवल सेवा कॉन्फ़िगर नहीं है। ऑन-डिवाइस कैनवास एन्हांसमेंट सक्रिय है जो मूल उत्पाद के रंग और डिज़ाइन को सुरक्षित रखता है।"
+          : params.language === "gu"
+            ? "સર્વર પર બાહ્ય AI બેકગ્રાઉન્ડ-રિમૂવલ API ઉપલબ્ધ નથી. ઓન-ડિવાઇસ કેનવાસ એડિટિંગ સક્રિય છે જે મૂળ ડિઝાઇન સુરક્ષિત રાખે છે."
+            : "External AI background-removal API (GEMINI_API_KEY / rembg) is not configured on this server. Using on-device canvas enhancement to clean edges and tune lighting without altering your real product.",
+    };
+  }
+
+  const analysis = await analyzeProductImage({
+    imageBase64: params.imageBase64,
+    categoryHint: params.categoryHint,
+    language: params.language,
+  });
+
+  return {
+    aiVisionAvailable: true,
+    externalBgRemovalConfigured: false,
+    mode: "gemini_vision_plus_on_device",
+    message: analysis.spokenTip,
+    analysis,
+  };
 }
 
 export async function runBuyerAISearch(query: string): Promise<BuyerSearchResult> {

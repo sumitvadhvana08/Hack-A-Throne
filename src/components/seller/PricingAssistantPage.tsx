@@ -1,9 +1,19 @@
-import { useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Calculator, Check, Loader2, TrendingUp } from "lucide-react";
 import { api } from "../../lib/api.ts";
-import { TRANSLATIONS } from "../../i18n/translations.ts";
 import type { CraftCategory, LanguageCode, PricingResponse, Product } from "../../types/index.ts";
 import { VoiceButton } from "../VoiceButton.tsx";
+import { SELLER_I18N } from "./sellerI18n.ts";
+
+type ExtendedPricing = PricingResponse & {
+  manufacturingCost?: number;
+  estimatedProfit?: number;
+  wholesalePrice?: number;
+  desiredMarginPct?: number;
+  moq?: number;
+  costPlusPrice?: number;
+  marketAnchorPrice?: number;
+};
 
 export function PricingAssistantPage({
   products,
@@ -16,58 +26,107 @@ export function PricingAssistantPage({
   offlineMode: boolean;
   onProductUpdated: (p: Product) => void;
 }) {
-  const t = TRANSLATIONS[language];
+  const s = SELLER_I18N[language];
+  const pr = s.pricing;
+
   const [selectedId, setSelectedId] = useState(products[0]?.id || "");
-  const activeProduct = products.find((p) => p.id === selectedId) || products[0];
+  const activeProduct = products.find((p) => p.id === selectedId);
 
   const [category, setCategory] = useState<CraftCategory>(activeProduct?.category || "pottery");
-  const [rawMaterialCost, setRawMaterialCost] = useState(activeProduct?.rawMaterialCost || 180);
-  const [laborHours, setLaborHours] = useState(activeProduct?.laborHours || 6);
-  const [hourlyRate, setHourlyRate] = useState(activeProduct?.hourlyLaborRate || 60);
-  const [packagingCost, setPackagingCost] = useState(activeProduct?.packagingCost || 50);
-  const [transportCost, setTransportCost] = useState(activeProduct?.transportCost || 40);
+  const [rawMaterialCost, setRawMaterialCost] = useState(activeProduct?.rawMaterialCost || 250);
+  const [laborHours, setLaborHours] = useState(activeProduct?.laborHours || 8);
+  const [hourlyRate, setHourlyRate] = useState(activeProduct?.hourlyLaborRate || 65);
+  const [manufacturingCost, setManufacturingCost] = useState(activeProduct?.manufacturingCost || 80);
+  const [packagingCost, setPackagingCost] = useState(activeProduct?.packagingCost || 60);
+  const [transportCost, setTransportCost] = useState(activeProduct?.transportCost || 50);
   const [desiredMarginPct, setDesiredMarginPct] = useState(35);
+  const [moq, setMoq] = useState(activeProduct?.moq || 5);
 
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<PricingResponse | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<ExtendedPricing | null>(null);
   const [savedToast, setSavedToast] = useState(false);
-  const [editablePrice, setEditablePrice] = useState(activeProduct?.price || 500);
+  const [editablePrice, setEditablePrice] = useState(activeProduct?.price || 1200);
+  const [editableWholesale, setEditableWholesale] = useState(
+    activeProduct?.wholesalePrice || Math.round((activeProduct?.price || 1200) * 0.9)
+  );
+
+  useEffect(() => {
+    if (!selectedId && products[0]?.id) {
+      loadProduct(products[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
 
   function loadProduct(id: string) {
     setSelectedId(id);
+    setSavedToast(false);
+    setErrorMsg(null);
     const p = products.find((item) => item.id === id);
     if (p) {
       setCategory(p.category);
-      setRawMaterialCost(p.rawMaterialCost);
-      setLaborHours(p.laborHours);
-      setHourlyRate(p.hourlyLaborRate);
-      setPackagingCost(p.packagingCost);
-      setTransportCost(p.transportCost || 40);
+      setRawMaterialCost(p.rawMaterialCost || 0);
+      setLaborHours(p.laborHours || 1);
+      setHourlyRate(p.hourlyLaborRate || 60);
+      setManufacturingCost(p.manufacturingCost || 0);
+      setPackagingCost(p.packagingCost || 0);
+      setTransportCost(p.transportCost || 0);
+      setMoq(p.moq || 1);
       setEditablePrice(p.price);
+      setEditableWholesale(p.wholesalePrice || Math.round(p.price * 0.9));
       setResult(null);
-      setSavedToast(false);
+    } else {
+      setResult(null);
     }
   }
 
+  const laborTotal = Math.round(laborHours * hourlyRate);
+  const totalProductionCost =
+    Math.max(0, rawMaterialCost) +
+    Math.max(0, laborTotal) +
+    Math.max(0, manufacturingCost) +
+    Math.max(0, packagingCost) +
+    Math.max(0, transportCost);
+
   async function calculate() {
-    setLoading(true);
+    setErrorMsg(null);
     setSavedToast(false);
+    if (
+      rawMaterialCost < 0 ||
+      laborHours < 0 ||
+      hourlyRate < 0 ||
+      manufacturingCost < 0 ||
+      packagingCost < 0 ||
+      transportCost < 0
+    ) {
+      setErrorMsg(pr.validationPositive);
+      return;
+    }
+
+    setLoading(true);
     try {
       const { pricing } = await api.suggestPrice({
-        title: activeProduct?.titleEn || `${category} craft`,
+        title: activeProduct?.titleEn || `${category} handicraft`,
         description: activeProduct?.descriptionEn || "",
         category,
         materials: activeProduct?.materials || [category],
         rawMaterialCost,
         laborHours,
         hourlyLaborRate: hourlyRate,
+        manufacturingCost,
         packagingCost,
         transportCost,
         desiredMarginPct,
+        moq,
         language,
       });
       setResult(pricing);
       setEditablePrice(pricing.suggestedPrice);
+      setEditableWholesale(
+        pricing.wholesalePrice ?? Math.round((pricing.suggestedPrice * 0.9) / 10) * 10
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : s.common.errorGeneric);
     } finally {
       setLoading(false);
     }
@@ -75,62 +134,115 @@ export function PricingAssistantPage({
 
   async function savePrice() {
     if (!activeProduct) return;
-    const { product: updated } = await api.updateProduct(activeProduct.id, {
-      price: editablePrice,
-      rawMaterialCost,
-      laborHours,
-      hourlyLaborRate: hourlyRate,
-      packagingCost,
-      transportCost,
-    });
-    onProductUpdated(updated);
-    setSavedToast(true);
+    setErrorMsg(null);
+    setSavedToast(false);
+    if (editablePrice <= 0) {
+      setErrorMsg(s.products.validationPricePositive);
+      return;
+    }
+    try {
+      const { product: updated } = await api.updateProduct(activeProduct.id, {
+        price: Math.round(editablePrice),
+        wholesalePrice: Math.round(editableWholesale),
+        rawMaterialCost,
+        laborHours,
+        hourlyLaborRate: hourlyRate,
+        manufacturingCost,
+        packagingCost,
+        transportCost,
+        moq,
+        suggestedPrice: result?.suggestedPrice ?? Math.round(editablePrice),
+        priceRangeMin: result?.fairRangeMin ?? activeProduct.priceRangeMin,
+        priceRangeMax: result?.fairRangeMax ?? activeProduct.priceRangeMax,
+        pricingReason: result?.reasonText,
+      });
+      onProductUpdated(updated);
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 3000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : s.common.errorGeneric);
+    }
   }
 
-  const baseCost = rawMaterialCost + laborHours * hourlyRate + packagingCost + transportCost;
+  const effectiveProfit = Math.max(0, editablePrice - totalProductionCost);
+  const effectiveMarginPct =
+    editablePrice > 0 ? Math.round((effectiveProfit / editablePrice) * 100) : 0;
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand">Transparent Pricing Intelligence</p>
-        <h1 className="text-2xl sm:text-3xl font-bold text-ink">AI Pricing Assistant</h1>
-        <p className="text-sm text-ink-muted">
-          Protect your living wage by combining exact material and labor costs with illustrative reference ranges.
-        </p>
+      <div className="space-y-1.5 max-w-2xl">
+        <span className="seller-badge seller-badge-info">{pr.eyebrow}</span>
+        <h1 className="seller-display text-2xl sm:text-3xl seller-heading">{pr.title}</h1>
+        <p className="text-sm seller-muted leading-relaxed">{pr.subtitle}</p>
       </div>
 
+      {errorMsg && (
+        <div className="seller-alert-danger rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg(null)} className="underline font-semibold cursor-pointer">
+            {s.common.dismiss}
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 soft-card p-6 space-y-5">
-          {products.length > 0 && (
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink-muted">Select Product to Price</span>
+        {/* Left: All 8 Transparent Cost Inputs */}
+        <div className="lg:col-span-6 seller-card p-5 sm:p-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1.5 sm:col-span-2">
+              <span className="text-xs font-semibold seller-muted">{pr.selectProduct}</span>
               <select
                 value={selectedId}
                 onChange={(e) => loadProduct(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-sm text-ink"
+                className="seller-select w-full min-h-[44px] px-3 text-sm"
               >
+                <option value="">{pr.manualEntryOption}</option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.titleEn} (Current ₹{p.price.toLocaleString("en-IN")})
+                    {language === "hi" ? p.titleHi : p.titleEn} (₹{p.price.toLocaleString("en-IN")})
                   </option>
                 ))}
               </select>
             </label>
-          )}
 
-          <div className="grid grid-cols-2 gap-4">
-            <NumField label="Raw Material (₹)" value={rawMaterialCost} onChange={setRawMaterialCost} />
-            <NumField label="Production Time (hrs)" value={laborHours} onChange={setLaborHours} />
-            <NumField label="Labor Rate / hr (₹)" value={hourlyRate} onChange={setHourlyRate} />
-            <NumField label="Packaging Cost (₹)" value={packagingCost} onChange={setPackagingCost} />
-            <NumField label="Transport Cost (₹)" value={transportCost} onChange={setTransportCost} />
-            <NumField label="Target Margin (%)" value={desiredMarginPct} onChange={setDesiredMarginPct} />
+            {!activeProduct && (
+              <label className="block space-y-1.5 sm:col-span-2">
+                <span className="text-xs font-semibold seller-muted">{s.profile.craftSpecialisation}</span>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as CraftCategory)}
+                  className="seller-select w-full min-h-[44px] px-3 text-sm"
+                >
+                  {(Object.keys(s.categories) as CraftCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {s.categories[cat]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
-          <div className="p-4 rounded-xl bg-canvas flex items-center justify-between text-sm">
-            <span className="text-ink-muted font-medium">Total Production Cost</span>
-            <span className="font-mono text-lg font-bold text-ink tabular-nums">
-              ₹{baseCost.toLocaleString("en-IN")}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <NumField label={pr.rawMaterialCost} value={rawMaterialCost} onChange={setRawMaterialCost} />
+            <NumField label={pr.laborHours} value={laborHours} onChange={setLaborHours} />
+            <NumField label={pr.hourlyRate} value={hourlyRate} onChange={setHourlyRate} />
+            <NumField label={pr.manufacturingExpenses} value={manufacturingCost} onChange={setManufacturingCost} />
+            <NumField label={pr.packagingCost} value={packagingCost} onChange={setPackagingCost} />
+            <NumField label={pr.transportCost} value={transportCost} onChange={setTransportCost} />
+            <NumField label={pr.desiredProfitMargin} value={desiredMarginPct} max={150} onChange={setDesiredMarginPct} />
+            <NumField label={pr.minOrderQty} value={moq} min={1} onChange={setMoq} />
+          </div>
+
+          <div className="seller-card-sub p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium seller-muted">{pr.totalProductionCost}</p>
+              <p className="text-[11px] seller-muted mt-0.5 tabular-nums">
+                {pr.laborShort}: ₹{laborTotal.toLocaleString("en-IN")} ({laborHours} × ₹{hourlyRate})
+              </p>
+            </div>
+            <span className="font-mono text-2xl font-bold seller-heading tabular-nums">
+              ₹{totalProductionCost.toLocaleString("en-IN")}
             </span>
           </div>
 
@@ -138,104 +250,212 @@ export function PricingAssistantPage({
             type="button"
             onClick={calculate}
             disabled={loading}
-            className="w-full min-h-[48px] rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-hover flex items-center justify-center gap-2 cursor-pointer"
+            className="seller-btn-primary w-full min-h-[50px] rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
-            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>Calculate Fair Price &amp; Bulk Tiers</span>
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calculator className="w-4 h-4" />}
+            <span>{loading ? pr.calculating : pr.calculateBtn}</span>
           </button>
         </div>
 
+        {/* Right: Transparent Results & Editable Final Price */}
         <div className="lg:col-span-6 space-y-5">
-          <div className="soft-card p-6 space-y-5">
+          <div className="seller-card p-5 sm:p-6 space-y-5">
             {result ? (
               <>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-brand">Suggested Selling Price (Illustrative)</p>
-                    <p className="font-mono text-4xl font-bold text-ink tabular-nums mt-1">
+                    <span className="seller-badge seller-badge-neutral mb-2">
+                      {s.common.illustrativeTag}
+                    </span>
+                    <p className="text-xs font-semibold seller-muted">{pr.suggestedSellingPrice}</p>
+                    <p className="font-mono text-4xl font-bold seller-heading tabular-nums mt-0.5">
                       ₹{result.suggestedPrice.toLocaleString("en-IN")}
                     </p>
-                    <p className="text-xs text-ink-muted mt-1 tabular-nums">
-                      Range ₹{result.fairRangeMin.toLocaleString("en-IN")} – ₹{result.fairRangeMax.toLocaleString("en-IN")} · Margin {result.marginPct}%
+                    <p className="text-xs seller-muted mt-1 tabular-nums">
+                      {pr.fairRange}: ₹{result.fairRangeMin.toLocaleString("en-IN")} – ₹{result.fairRangeMax.toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <VoiceButton text={result.reasonText} language={language} offline={offlineMode} compact />
+                  <VoiceButton
+                    text={result.reasonText}
+                    language={language}
+                    offline={offlineMode}
+                    compact
+                    label={s.common.listen}
+                  />
                 </div>
 
-                <p className="text-sm text-ink leading-relaxed">{result.reasonText}</p>
-
-                {/* Visual proportional cost breakdown */}
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-ink-muted">Visual Pricing Breakdown</p>
-                  <div className="h-3.5 rounded-full overflow-hidden flex bg-panel">
-                    <div className="bg-brand" style={{ width: `${(result.breakdown.rawMaterial / result.suggestedPrice) * 100}%` }} />
-                    <div className="bg-blue-300" style={{ width: `${(result.breakdown.labor / result.suggestedPrice) * 100}%` }} />
-                    <div className="bg-amber-300" style={{ width: `${((result.breakdown.packaging + result.breakdown.transport) / result.suggestedPrice) * 100}%` }} />
-                    <div className="bg-success" style={{ width: `${(result.breakdown.fairMargin / result.suggestedPrice) * 100}%` }} />
+                {/* Key Price Metrics Grid */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="seller-card-sub p-3 text-center">
+                    <p className="text-[11px] seller-muted">{pr.wholesalePrice}</p>
+                    <p className="font-mono text-base font-bold seller-heading tabular-nums mt-0.5">
+                      ₹{(result.wholesalePrice ?? Math.round(result.suggestedPrice * 0.9)).toLocaleString("en-IN")}
+                    </p>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
-                    <div><span className="text-ink-muted block">Material</span><strong className="font-mono">₹{result.breakdown.rawMaterial}</strong></div>
-                    <div><span className="text-ink-muted block">Labour</span><strong className="font-mono">₹{result.breakdown.labor}</strong></div>
-                    <div><span className="text-ink-muted block">Pack/Ship</span><strong className="font-mono">₹{result.breakdown.packaging + result.breakdown.transport}</strong></div>
-                    <div><span className="text-success block">Est. Profit</span><strong className="font-mono text-success">₹{result.breakdown.fairMargin}</strong></div>
+                  <div className="seller-card-sub p-3 text-center">
+                    <p className="text-[11px] seller-muted">{pr.estimatedProfit}</p>
+                    <p className="font-mono text-base font-bold tabular-nums mt-0.5" style={{ color: "var(--seller-success)" }}>
+                      ₹{(result.estimatedProfit ?? result.breakdown.fairMargin).toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                  <div className="seller-card-sub p-3 text-center">
+                    <p className="text-[11px] seller-muted">{pr.profitMargin}</p>
+                    <p className="font-mono text-base font-bold seller-heading tabular-nums mt-0.5">
+                      {result.marginPct}%
+                    </p>
                   </div>
                 </div>
 
-                {/* Bulk pricing recommendations */}
-                <div className="pt-3 border-t border-hairline space-y-2">
-                  <p className="text-xs font-semibold text-ink-muted">Bulk Pricing Tiers (Illustrative)</p>
+                {/* Explanation */}
+                <div className="seller-card-sub p-4 space-y-1.5">
+                  <p className="text-xs font-bold seller-heading flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    {pr.explanationTitle}
+                  </p>
+                  <p className="text-xs seller-heading leading-relaxed">{result.reasonText}</p>
+                </div>
+
+                {/* Cost Breakdown Proportional Bar */}
+                <div className="space-y-2.5">
+                  <p className="text-xs font-semibold seller-muted">{pr.costBreakdownTitle}</p>
+                  <div className="h-3.5 rounded-full overflow-hidden flex border seller-divider">
+                    <div
+                      className="bg-[#477fe8]"
+                      style={{ width: `${(result.breakdown.rawMaterial / Math.max(1, result.suggestedPrice)) * 100}%` }}
+                    />
+                    <div
+                      className="bg-[#6ea8ff]"
+                      style={{ width: `${(result.breakdown.labor / Math.max(1, result.suggestedPrice)) * 100}%` }}
+                    />
+                    <div
+                      className="bg-[#ff7a2f]"
+                      style={{ width: `${((result.manufacturingCost || 0) / Math.max(1, result.suggestedPrice)) * 100}%` }}
+                    />
+                    <div
+                      className="bg-[#fbbf24]"
+                      style={{ width: `${((result.breakdown.packaging + result.breakdown.transport) / Math.max(1, result.suggestedPrice)) * 100}%` }}
+                    />
+                    <div
+                      className="bg-[#10b981]"
+                      style={{ width: `${(result.breakdown.fairMargin / Math.max(1, result.suggestedPrice)) * 100}%` }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] tabular-nums">
+                    <div>
+                      <span className="seller-muted block">{pr.materialShort}</span>
+                      <strong className="font-mono seller-heading">₹{result.breakdown.rawMaterial}</strong>
+                    </div>
+                    <div>
+                      <span className="seller-muted block">{pr.laborShort}</span>
+                      <strong className="font-mono seller-heading">₹{result.breakdown.labor}</strong>
+                    </div>
+                    <div>
+                      <span className="seller-muted block">{pr.mfgShort}</span>
+                      <strong className="font-mono seller-heading">₹{result.manufacturingCost || 0}</strong>
+                    </div>
+                    <div>
+                      <span className="seller-muted block">{pr.packShipShort}</span>
+                      <strong className="font-mono seller-heading">₹{result.breakdown.packaging + result.breakdown.transport}</strong>
+                    </div>
+                    <div>
+                      <span className="block" style={{ color: "var(--seller-success)" }}>{pr.profitShort}</span>
+                      <strong className="font-mono" style={{ color: "var(--seller-success)" }}>₹{result.breakdown.fairMargin}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bulk Discount Tiers */}
+                <div className="pt-3 border-t seller-divider space-y-2">
+                  <p className="text-xs font-semibold seller-muted">{pr.bulkTitle}</p>
                   <div className="grid grid-cols-3 gap-2">
                     {result.bulkTiers.map((tier) => (
-                      <div key={tier.minQty} className="p-3 rounded-xl bg-canvas text-center">
-                        <p className="text-[11px] text-ink-muted">{tier.minQty}+ units</p>
-                        <p className="font-mono text-sm font-bold text-ink tabular-nums">₹{tier.unitPrice}</p>
-                        <p className="text-[10px] text-success font-semibold">-{tier.discountPct}%</p>
+                      <div key={tier.minQty} className="seller-card-sub p-3 text-center">
+                        <p className="text-[11px] seller-muted">{tier.minQty}+ {s.common.units}</p>
+                        <p className="font-mono text-sm font-bold seller-heading tabular-nums">
+                          ₹{tier.unitPrice.toLocaleString("en-IN")}
+                        </p>
+                        <span className="seller-badge seller-badge-success mt-1">
+                          -{tier.discountPct}% {pr.bulkDiscountOff}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-hairline space-y-1.5">
-                  <p className="text-[11px] font-semibold text-ink-muted">
-                    Illustrative Comparables ({t.categories[category]} · Simulated Seed Data)
+                {/* Reference Comparables */}
+                <div className="pt-3 border-t seller-divider space-y-2">
+                  <p className="text-[11px] font-semibold seller-muted">
+                    {pr.comparablesTitle} ({s.categories[category]} · {s.common.illustrativeTag})
                   </p>
-                  {result.comparables.map((c) => (
-                    <div key={c.id} className="flex justify-between text-xs py-1">
-                      <span className="text-ink truncate pr-2">{c.title} · {c.origin}</span>
-                      <span className="font-mono tabular-nums shrink-0">₹{c.price.toLocaleString("en-IN")}</span>
-                    </div>
-                  ))}
+                  {result.comparables.length === 0 ? (
+                    <p className="text-xs seller-muted">{pr.noComparables}</p>
+                  ) : (
+                    result.comparables.map((c) => (
+                      <div key={c.id} className="flex items-center justify-between text-xs py-1.5 border-b last:border-0 seller-divider">
+                        <span className="seller-heading truncate pr-2">
+                          {c.title} · <span className="seller-muted">{c.origin}</span>
+                        </span>
+                        <span className="font-mono tabular-nums seller-heading shrink-0">
+                          ₹{c.price.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               </>
             ) : (
-              <div className="py-12 text-center space-y-2">
-                <p className="text-sm font-semibold text-ink">Ready to compute transparent pricing</p>
-                <p className="text-xs text-ink-muted max-w-xs mx-auto">
-                  All estimates are clearly labeled as illustrative and never replace the artisan&apos;s final decision.
-                </p>
+              <div className="py-14 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl seller-card-sub mx-auto flex items-center justify-center">
+                  <Calculator className="w-6 h-6 seller-muted" />
+                </div>
+                <p className="text-sm font-bold seller-heading">{pr.readyTitle}</p>
+                <p className="text-xs seller-muted max-w-xs mx-auto leading-relaxed">{pr.readyDesc}</p>
               </div>
             )}
           </div>
 
+          {/* Editable Final Price Card */}
           {activeProduct && (
-            <div className="soft-card p-5 flex flex-col sm:flex-row sm:items-end gap-3">
-              <label className="flex-1 space-y-1">
-                <span className="text-xs font-semibold text-ink-muted">Final Selling Price (₹)</span>
-                <input
-                  type="number"
-                  value={editablePrice}
-                  onChange={(e) => setEditablePrice(Math.max(10, Number(e.target.value)))}
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-hairline font-mono text-lg font-bold tabular-nums"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={savePrice}
-                className="min-h-[44px] px-5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-brand cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                {savedToast ? <Check className="w-4 h-4" /> : null}
-                <span>{savedToast ? "Saved" : "Save Price"}</span>
-              </button>
+            <div className="seller-card p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold seller-muted">{pr.finalPriceLabel}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editablePrice}
+                    onChange={(e) => setEditablePrice(Math.max(0, Number(e.target.value)))}
+                    className="seller-input w-full min-h-[46px] px-3 font-mono text-lg font-bold tabular-nums"
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold seller-muted">{pr.finalWholesaleLabel}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editableWholesale}
+                    onChange={(e) => setEditableWholesale(Math.max(0, Number(e.target.value)))}
+                    className="seller-input w-full min-h-[46px] px-3 font-mono text-lg font-bold tabular-nums"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="seller-muted tabular-nums">
+                  {pr.estimatedProfit}:{" "}
+                  <strong className="font-mono" style={{ color: "var(--seller-success)" }}>
+                    ₹{effectiveProfit.toLocaleString("en-IN")} ({effectiveMarginPct}%)
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={savePrice}
+                  className="seller-btn-ink min-h-[44px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer"
+                >
+                  {savedToast ? <Check className="w-4 h-4" /> : null}
+                  <span>{savedToast ? pr.savedPriceMsg : pr.savePriceBtn}</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -247,21 +467,26 @@ export function PricingAssistantPage({
 function NumField({
   label,
   value,
+  min = 0,
+  max,
   onChange,
 }: {
   label: string;
   value: number;
+  min?: number;
+  max?: number;
   onChange: (n: number) => void;
 }) {
   return (
-    <label className="space-y-1">
-      <span className="text-xs font-medium text-ink-muted">{label}</span>
+    <label className="space-y-1.5">
+      <span className="text-xs font-medium seller-muted block">{label}</span>
       <input
         type="number"
-        min={0}
+        min={min}
+        max={max}
         value={value}
-        onChange={(e) => onChange(Math.max(0, Number(e.target.value)))}
-        className="w-full min-h-[42px] px-3 rounded-xl border border-hairline bg-white font-mono text-sm tabular-nums"
+        onChange={(e) => onChange(Math.max(min, Number(e.target.value) || 0))}
+        className="seller-input w-full min-h-[44px] px-3 font-mono text-sm tabular-nums"
       />
     </label>
   );
