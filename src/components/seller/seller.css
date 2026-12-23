@@ -123,23 +123,76 @@
 .seller-card {
   background: var(--seller-card-bg);
   border: 1px solid var(--pb-border);
-  border-radius: 24px;
+  border-radius: 32px;
   box-shadow: var(--seller-shadow-card);
   color: var(--pb-ink);
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
 .seller-card-sub {
   background: var(--seller-card-sub);
   border: 1px solid var(--pb-border);
-  border-radius: 18px;
+  border-radius: 22px;
   color: var(--pb-ink);
+}
+
+.seller-surface-pebble {
+  background: var(--seller-card-bg);
+  border: 1px solid var(--pb-border);
+  border-radius: 34px 24px 34px 24px;
+  box-shadow: var(--seller-shadow-card);
+  color: var(--pb-ink);
+}
+
+.seller-surface-capsule {
+  background: var(--seller-card-sub);
+  border: 1px solid var(--pb-border);
+  border-radius: 9999px;
+  color: var(--pb-ink);
+}
+
+.seller-icon-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--seller-card-sub);
+  color: var(--pb-ink);
+  border: 1px solid var(--pb-border);
+}
+
+.seller-icon-circle-info {
+  background: var(--seller-info-bg);
+  color: var(--seller-info);
+  border-color: transparent;
+}
+
+.seller-icon-circle-success {
+  background: var(--seller-success-bg);
+  color: var(--seller-success);
+  border-color: transparent;
+}
+
+.seller-icon-circle-warn {
+  background: var(--seller-warn-bg);
+  color: var(--seller-warn);
+  border-color: transparent;
+}
+
+.seller-icon-circle-indigo {
+  background: var(--seller-indigo-bg);
+  color: var(--seller-indigo);
+  border-color: transparent;
 }
 
 .seller-hero-panel {
   background: var(--seller-hero-bg);
   color: var(--seller-hero-ink);
   border: 1px solid var(--seller-hero-border);
-  border-radius: 28px;
+  border-radius: 36px;
   box-shadow: var(--seller-shadow-float);
 }
 
@@ -333,11 +386,39 @@
   border: 1px solid var(--seller-info-border);
 }
 
-/* Ensure nested VoiceButton adapts seamlessly to dark mode inside Seller */
+/* Match Listen / VoiceButton pill shape to Add New Product while keeping original color */
+.seller-root button[aria-label="Listen"],
+.seller-root button[aria-label="Stop audio"],
+.seller-modal button[aria-label="Listen"],
+.seller-modal button[aria-label="Stop audio"],
+.seller-root button[aria-label="सुनें"],
+.seller-root button[aria-label="સાંભળો"],
+.seller-modal button[aria-label="सुनें"],
+.seller-modal button[aria-label="સાંભળો"] {
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.seller-root button[aria-label="Listen"]:hover,
+.seller-root button[aria-label="Stop audio"]:hover,
+.seller-modal button[aria-label="Listen"]:hover,
+.seller-modal button[aria-label="Stop audio"]:hover,
+.seller-root button[aria-label="सुनें"]:hover,
+.seller-root button[aria-label="સાંભળો"]:hover,
+.seller-modal button[aria-label="सुनें"]:hover,
+.seller-modal button[aria-label="સાંભળો"]:hover {
+  transform: translateY(-1px);
+}
+
 :root.dark .seller-root button[aria-label="Listen"],
 :root.dark .seller-root button[aria-label="Stop audio"],
 :root.dark .seller-modal button[aria-label="Listen"],
-:root.dark .seller-modal button[aria-label="Stop audio"] {
+:root.dark .seller-modal button[aria-label="Stop audio"],
+:root.dark .seller-root button[aria-label="सुनें"],
+:root.dark .seller-root button[aria-label="સાંભળો"],
+:root.dark .seller-modal button[aria-label="सुनें"],
+:root.dark .seller-modal button[aria-label="સાંભળો"] {
   background-color: #1c2434;
   border-color: rgb(255 255 255 / 0.16);
   color: #f5f7fb;
@@ -402,6 +483,111 @@
 .seller-root .seller-heading,
 .seller-modal .seller-heading {
   color: var(--pb-ink);
+}
+
+/* ==========================================================================
+   Circular Icon-Based KPI & Quick Action Components (Artisan Dashboard)
+   Clean, borderless, spacious presentation with soft elevated circular icons.
+   ========================================================================== */
+
+.seller-kpi-circle-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0.5rem;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--pb-ink);
+  min-width: 0;
+}
+
+.seller-kpi-circle-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 10px 24px -12px rgb(12 26 61 / 0.22);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+:root.dark .seller-kpi-circle-badge {
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.65);
+}
+
+.seller-kpi-circle-item:hover .seller-kpi-circle-badge {
+  transform: translateY(-2px);
+}
+
+.seller-qa-circle-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.5rem;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: transform 0.2s ease;
+}
+
+.seller-qa-circle-badge {
+  width: 76px;
+  height: 76px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, filter 0.22s ease;
+}
+
+.seller-qa-circle-item:hover .seller-qa-circle-badge {
+  transform: translateY(-4px) scale(1.03);
+}
+
+.seller-qa-circle-item:active .seller-qa-circle-badge {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.seller-qa-circle-highlight {
+  background: #c6f03a;
+  color: #0c1a3d;
+  box-shadow: 0 14px 32px -12px rgb(198 240 58 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+
+.seller-qa-circle-item:hover .seller-qa-circle-highlight {
+  filter: brightness(0.97);
+  box-shadow: 0 18px 36px -10px rgb(198 240 58 / 0.58), 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.seller-qa-circle-glass {
+  background: rgb(255 255 255 / 0.12);
+  color: #ffffff;
+  box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.seller-qa-circle-item:hover .seller-qa-circle-glass {
+  background: rgb(255 255 255 / 0.19);
+  box-shadow: 0 18px 34px -12px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+@media (max-width: 639px) {
+  .seller-kpi-circle-badge {
+    width: 48px;
+    height: 48px;
+  }
+
+  .seller-qa-circle-badge {
+    width: 66px;
+    height: 66px;
+  }
 }
 
 /* Accessible large slider styling */

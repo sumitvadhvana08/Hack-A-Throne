@@ -234,14 +234,19 @@ export function PricingAssistantPage({
             <NumField label={pr.minOrderQty} value={moq} min={1} onChange={setMoq} />
           </div>
 
-          <div className="seller-card-sub p-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium seller-muted">{pr.totalProductionCost}</p>
-              <p className="text-[11px] seller-muted mt-0.5 tabular-nums">
-                {pr.laborShort}: ₹{laborTotal.toLocaleString("en-IN")} ({laborHours} × ₹{hourlyRate})
-              </p>
+          <div className="seller-surface-capsule px-5 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="seller-icon-circle seller-icon-circle-info">
+                <Calculator className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-medium seller-muted truncate">{pr.totalProductionCost}</p>
+                <p className="text-[11px] seller-muted tabular-nums truncate">
+                  {pr.laborShort}: ₹{laborTotal.toLocaleString("en-IN")} ({laborHours} × ₹{hourlyRate})
+                </p>
+              </div>
             </div>
-            <span className="font-mono text-2xl font-bold seller-heading tabular-nums">
+            <span className="font-mono text-2xl font-bold seller-heading tabular-nums shrink-0">
               ₹{totalProductionCost.toLocaleString("en-IN")}
             </span>
           </div>
@@ -285,20 +290,20 @@ export function PricingAssistantPage({
                 </div>
 
                 {/* Key Price Metrics Grid */}
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="seller-card-sub p-3 text-center">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="seller-surface-pebble p-3.5 text-center">
                     <p className="text-[11px] seller-muted">{pr.wholesalePrice}</p>
                     <p className="font-mono text-base font-bold seller-heading tabular-nums mt-0.5">
                       ₹{(result.wholesalePrice ?? Math.round(result.suggestedPrice * 0.9)).toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <div className="seller-card-sub p-3 text-center">
+                  <div className="seller-surface-pebble p-3.5 text-center">
                     <p className="text-[11px] seller-muted">{pr.estimatedProfit}</p>
                     <p className="font-mono text-base font-bold tabular-nums mt-0.5" style={{ color: "var(--seller-success)" }}>
                       ₹{(result.estimatedProfit ?? result.breakdown.fairMargin).toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <div className="seller-card-sub p-3 text-center">
+                  <div className="seller-surface-pebble p-3.5 text-center">
                     <p className="text-[11px] seller-muted">{pr.profitMargin}</p>
                     <p className="font-mono text-base font-bold seller-heading tabular-nums mt-0.5">
                       {result.marginPct}%

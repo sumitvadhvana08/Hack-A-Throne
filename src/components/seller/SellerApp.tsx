@@ -238,21 +238,48 @@ export function SellerApp(props: SellerAppProps) {
   const recordedSales = myOrders.reduce((sum, o) => sum + o.totalAmount, 0);
   const avgOrderValue = myOrders.length > 0 ? Math.round(recordedSales / myOrders.length) : 0;
 
-  // Monthly sales chart built from real order timestamps (never fabricated)
+  // Analytics chart state (dynamic metric toggle & hovered month)
+  const [chartMetric, setChartMetric] = useState<"amount" | "ordersCount" | "enquiriesCount">("amount");
+  const [hoveredMonthKey, setHoveredMonthKey] = useState<string | null>(null);
+
+  // Accurate chronological analytics timeline built strictly from real orders & enquiries
   const monthlySalesData = useMemo(() => {
-    const map = new Map<string, number>();
+    const locale = language === "hi" ? "hi-IN" : language === "gu" ? "gu-IN" : "en-IN";
+    const map = new Map<
+      string,
+      { key: string; month: string; sortTime: number; amount: number; ordersCount: number; enquiriesCount: number; unitsSold: number }
+    >();
+
+    const ensureBucket = (rawDate: string) => {
+      const d = new Date(rawDate);
+      const valid = !Number.isNaN(d.getTime());
+      const key = valid
+        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+        : "unknown";
+      if (!map.has(key)) {
+        const label = valid
+          ? d.toLocaleDateString(locale, { month: "short", year: "2-digit" })
+          : s.common.noData;
+        const sortTime = valid ? new Date(d.getFullYear(), d.getMonth(), 1).getTime() : 0;
+        map.set(key, { key, month: label, sortTime, amount: 0, ordersCount: 0, enquiriesCount: 0, unitsSold: 0 });
+      }
+      return map.get(key)!;
+    };
+
     myOrders.forEach((o) => {
-      const d = new Date(o.createdAt);
-      const label = Number.isNaN(d.getTime())
-        ? "Order"
-        : d.toLocaleDateString(language === "hi" ? "hi-IN" : language === "gu" ? "gu-IN" : "en-IN", {
-            month: "short",
-            year: "2-digit",
-          });
-      map.set(label, (map.get(label) || 0) + o.totalAmount);
+      const b = ensureBucket(o.createdAt);
+      b.amount += o.totalAmount;
+      b.ordersCount += 1;
+      b.unitsSold += o.quantity;
     });
-    return Array.from(map.entries()).map(([month, amount]) => ({ month, amount }));
-  }, [myOrders, language]);
+
+    myInquiries.forEach((inq) => {
+      const b = ensureBucket(inq.createdAt);
+      b.enquiriesCount += 1;
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.sortTime - b.sortTime);
+  }, [myOrders, myInquiries, language, s.common.noData]);
 
   // Actionable AI Business Recommendations from actual data
   const recommendations = useMemo(() => {
@@ -720,20 +747,13 @@ export function SellerApp(props: SellerAppProps) {
           ))}
         </nav>
 
-        <div className="pt-4 border-t seller-divider space-y-2">
+        <div className="pt-4 border-t seller-divider">
           <button
             type="button"
             onClick={() => onNavigate("/buyer/dashboard")}
             className="seller-btn-secondary w-full min-h-[40px] px-3 rounded-full text-xs cursor-pointer"
           >
             {s.switchToBuyer}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate("/admin")}
-            className="w-full min-h-[34px] px-3 rounded-full text-xs seller-muted hover:opacity-100 cursor-pointer"
-          >
-            {s.partnerAdmin}
           </button>
         </div>
       </aside>
@@ -858,16 +878,36 @@ export function SellerApp(props: SellerAppProps) {
                 </div>
               </div>
 
-              {/* Core Business KPIs */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <KpiTile label={s.dashboard.kpis.totalProducts} value={String(myProducts.length)} accent="info" />
-                <KpiTile label={s.dashboard.kpis.publishedProducts} value={String(publishedCount)} accent="success" />
-                <KpiTile label={s.dashboard.kpis.pendingEnquiries} value={String(pendingEnquiriesCount)} accent="warn" />
-                <KpiTile label={s.dashboard.kpis.activeOrders} value={String(activeOrdersCount)} accent="indigo" />
+              {/* Core Business KPIs – Circular Icon Design */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6 py-2">
+                <KpiTile
+                  label={s.dashboard.kpis.totalProducts}
+                  value={String(myProducts.length)}
+                  accent="info"
+                  icon={<Package className="w-6 h-6" />}
+                />
+                <KpiTile
+                  label={s.dashboard.kpis.publishedProducts}
+                  value={String(publishedCount)}
+                  accent="success"
+                  icon={<Check className="w-6 h-6" />}
+                />
+                <KpiTile
+                  label={s.dashboard.kpis.pendingEnquiries}
+                  value={String(pendingEnquiriesCount)}
+                  accent="warn"
+                  icon={<Inbox className="w-6 h-6" />}
+                />
+                <KpiTile
+                  label={s.dashboard.kpis.activeOrders}
+                  value={String(activeOrdersCount)}
+                  accent="indigo"
+                  icon={<ShoppingBag className="w-6 h-6" />}
+                />
               </div>
 
               {/* Quick Actions Hero Band (Landing Page inspired) */}
-              <div className="seller-hero-panel p-6 sm:p-8 space-y-5">
+              <div className="seller-hero-panel p-6 sm:p-8 space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-[#c6f03a] text-[#0c1a3d]">
@@ -881,28 +921,28 @@ export function SellerApp(props: SellerAppProps) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 pt-1">
                   <QuickActionCard
-                    icon={<Sparkles className="w-5 h-5" />}
+                    icon={<Sparkles className="w-7 h-7" />}
                     title={s.dashboard.qaCatalog}
                     sub={s.dashboard.qaCatalogSub}
                     onClick={onOpenWizard}
                     highlight
                   />
                   <QuickActionCard
-                    icon={<Camera className="w-5 h-5" />}
+                    icon={<Camera className="w-7 h-7" />}
                     title={s.dashboard.qaStudio}
                     sub={s.dashboard.qaStudioSub}
                     onClick={() => onNavigate("/seller/studio")}
                   />
                   <QuickActionCard
-                    icon={<TrendingUp className="w-5 h-5" />}
+                    icon={<TrendingUp className="w-7 h-7" />}
                     title={s.dashboard.qaPricing}
                     sub={s.dashboard.qaPricingSub}
                     onClick={() => onNavigate("/seller/pricing")}
                   />
                   <QuickActionCard
-                    icon={<Inbox className="w-5 h-5" />}
+                    icon={<Inbox className="w-7 h-7" />}
                     title={s.dashboard.qaEnquiries}
                     sub={s.dashboard.qaEnquiriesSub}
                     onClick={() => {
@@ -915,13 +955,18 @@ export function SellerApp(props: SellerAppProps) {
 
               {/* Sales Overview (only real recorded orders) + AI Recommendations */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 seller-card p-6 space-y-4">
+                <div className="lg:col-span-7 seller-card p-6 sm:p-7 space-y-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="seller-display text-lg seller-heading">{s.dashboard.salesOverview}</h3>
-                      <p className="text-xs seller-muted">{s.dashboard.salesSubtitle}</p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="seller-icon-circle seller-icon-circle-info">
+                        <BarChart3 className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="seller-display text-lg seller-heading">{s.dashboard.salesOverview}</h3>
+                        <p className="text-xs seller-muted">{s.dashboard.salesSubtitle}</p>
+                      </div>
                     </div>
-                    <p className="font-mono text-2xl font-bold seller-heading tabular-nums">
+                    <p className="font-mono text-2xl font-bold seller-heading tabular-nums shrink-0">
                       ₹{recordedSales.toLocaleString("en-IN")}
                     </p>
                   </div>
@@ -1655,59 +1700,327 @@ export function SellerApp(props: SellerAppProps) {
                 <h1 className="seller-display text-2xl sm:text-3xl seller-heading">{s.analytics.title}</h1>
                 <p className="text-sm seller-muted">{s.analytics.subtitle}</p>
               </div>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <KpiTile label={s.analytics.productViews} value={String(myProducts.reduce((sum, p) => sum + p.views, 0))} accent="info" />
-                <KpiTile label={s.analytics.totalEnquiries} value={String(myInquiries.length)} accent="warn" />
-                <KpiTile label={s.analytics.confirmedOrders} value={String(myOrders.length)} accent="success" />
-                <KpiTile label={s.analytics.avgOrderValue} value={`₹${avgOrderValue.toLocaleString("en-IN")}`} accent="indigo" />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6 py-2">
+                <KpiTile
+                  label={s.analytics.productViews}
+                  value={String(myProducts.reduce((sum, p) => sum + p.views, 0))}
+                  accent="info"
+                  icon={<Eye className="w-6 h-6" />}
+                />
+                <KpiTile
+                  label={s.analytics.totalEnquiries}
+                  value={String(myInquiries.length)}
+                  accent="warn"
+                  icon={<Inbox className="w-6 h-6" />}
+                />
+                <KpiTile
+                  label={s.analytics.confirmedOrders}
+                  value={String(myOrders.length)}
+                  accent="success"
+                  icon={<Check className="w-6 h-6" />}
+                />
+                <KpiTile
+                  label={s.analytics.avgOrderValue}
+                  value={`₹${avgOrderValue.toLocaleString("en-IN")}`}
+                  accent="indigo"
+                  icon={<TrendingUp className="w-6 h-6" />}
+                />
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 seller-card p-6 space-y-4">
-                  <h3 className="seller-display text-lg seller-heading">{s.analytics.trendTitle}</h3>
-                  {monthlySalesData.length === 0 ? (
-                    <p className="text-xs seller-muted py-12 text-center">{s.analytics.noRevenueData}</p>
-                  ) : (
-                    <div className="grid gap-3 items-end h-52" style={{ gridTemplateColumns: `repeat(${monthlySalesData.length}, minmax(0, 1fr))` }}>
-                      {(() => {
-                        const maxVal = Math.max(...monthlySalesData.map((d) => d.amount), 1);
-                        return monthlySalesData.map((d) => (
-                          <div key={d.month} className="flex flex-col items-center gap-2 h-full justify-end">
-                            <span className="text-[11px] font-mono seller-muted tabular-nums">
-                              ₹{Math.round(d.amount / 1000)}k
-                            </span>
-                            <div
-                              className="w-full max-w-[60px] rounded-t-2xl bg-[#477fe8]"
-                              style={{ height: `${Math.max(12, Math.round((d.amount / maxVal) * 100))}%` }}
-                            />
-                            <span className="text-xs font-medium seller-heading">{d.month}</span>
-                          </div>
-                        ));
-                      })()}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <div className="lg:col-span-8 seller-card p-6 sm:p-7 flex flex-col gap-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="seller-icon-circle seller-icon-circle-info">
+                        <BarChart3 className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="seller-display text-lg seller-heading">{s.analytics.trendTitle}</h3>
+                        <p className="text-xs seller-muted">{s.dashboard.salesSubtitle}</p>
+                      </div>
                     </div>
+
+                    {/* Dynamic Metric Toggle */}
+                    <div className="inline-flex items-center gap-1 p-1 seller-surface-capsule self-start sm:self-auto">
+                      {(
+                        [
+                          { id: "amount", label: language === "hi" ? "राशि (₹)" : language === "gu" ? "રકમ (₹)" : "Revenue" },
+                          { id: "ordersCount", label: s.nav.orders },
+                          { id: "enquiriesCount", label: language === "hi" ? "पूछताछ" : language === "gu" ? "પૂછપરછ" : "Enquiries" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setChartMetric(opt.id)}
+                          className={`min-h-[30px] px-3 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                            chartMetric === opt.id ? "seller-nav-item-active" : "seller-muted"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {monthlySalesData.length === 0 ? (
+                    <div className="seller-card-sub p-10 text-center text-xs seller-muted">
+                      {s.analytics.noRevenueData}
+                    </div>
+                  ) : (
+                    (() => {
+                      const rawMax = Math.max(...monthlySalesData.map((d) => d[chartMetric]), 0);
+                      const maxVal =
+                        chartMetric === "amount"
+                          ? Math.max(1000, Math.ceil(rawMax / 5000) * 5000)
+                          : Math.max(2, Math.ceil(rawMax));
+                      const yTicks = [1, 0.67, 0.33, 0].map((frac) => Math.round(maxVal * frac));
+                      const formatTick = (v: number) =>
+                        chartMetric === "amount"
+                          ? v >= 1000
+                            ? `₹${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k`
+                            : `₹${v}`
+                          : String(v);
+                      const activeDatum =
+                        monthlySalesData.find((d) => d.key === hoveredMonthKey) ||
+                        monthlySalesData[monthlySalesData.length - 1];
+
+                      const totalAmountAll = monthlySalesData.reduce((acc, d) => acc + d.amount, 0);
+                      const totalOrdersAll = monthlySalesData.reduce((acc, d) => acc + d.ordersCount, 0);
+                      const totalEnqAll = monthlySalesData.reduce((acc, d) => acc + d.enquiriesCount, 0);
+                      const conversionPct =
+                        totalEnqAll > 0 ? Math.min(100, Math.round((totalOrdersAll / totalEnqAll) * 100)) : 0;
+
+                      // Compute SVG trend line points inside normalized 0..100 x 0..100 box
+                      const svgPts = monthlySalesData.map((d, idx) => {
+                        const x =
+                          monthlySalesData.length === 1
+                            ? 50
+                            : ((idx + 0.5) / monthlySalesData.length) * 100;
+                        const pct = maxVal > 0 ? d[chartMetric] / maxVal : 0;
+                        const y = 96 - Math.max(0, Math.min(1, pct)) * 88;
+                        return { x, y, key: d.key, val: d[chartMetric] };
+                      });
+                      const polylineStr = svgPts.map((pt) => `${pt.x},${pt.y}`).join(" ");
+                      const areaPath =
+                        svgPts.length > 1
+                          ? `M ${svgPts[0].x},96 L ${svgPts.map((pt) => `${pt.x},${pt.y}`).join(" L ")} L ${svgPts[svgPts.length - 1].x},96 Z`
+                          : "";
+
+                      const barColor =
+                        chartMetric === "amount"
+                          ? "var(--seller-info)"
+                          : chartMetric === "ordersCount"
+                            ? "var(--seller-success)"
+                            : "var(--seller-warn)";
+
+                      return (
+                        <div className="space-y-4">
+                          {/* Live Detail Summary Strip (updates dynamically on hover/focus) */}
+                          <div className="seller-card-sub px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: barColor }}
+                              />
+                              <span className="font-bold seller-heading">{activeDatum.month}</span>
+                              <span className="seller-muted">·</span>
+                              <span className="font-mono font-bold seller-heading tabular-nums">
+                                ₹{activeDatum.amount.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 tabular-nums seller-muted">
+                              <span>
+                                {s.nav.orders}: <strong className="font-mono seller-heading">{activeDatum.ordersCount}</strong>
+                              </span>
+                              <span>
+                                {language === "hi" ? "पूछताछ" : language === "gu" ? "પૂછપરછ" : "Enquiries"}:{" "}
+                                <strong className="font-mono seller-heading">{activeDatum.enquiriesCount}</strong>
+                              </span>
+                              <span>
+                                {s.common.units}: <strong className="font-mono seller-heading">{activeDatum.unitsSold}</strong>
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Sober Y-Axis + Rounded Bars + Smooth SVG Trend Overlay */}
+                          <div className="flex gap-3 items-stretch pt-2">
+                            {/* Y-Axis Scale */}
+                            <div className="flex flex-col justify-between items-end pb-7 pr-1 text-[11px] font-mono seller-muted tabular-nums shrink-0 min-w-[44px]">
+                              {yTicks.map((tick, idx) => (
+                                <span key={idx}>{formatTick(tick)}</span>
+                              ))}
+                            </div>
+
+                            {/* Plot Area */}
+                            <div className="flex-1 min-w-0 flex flex-col">
+                              <div className="relative h-56">
+                                {/* Subtle horizontal dashed gridlines */}
+                                <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                                  {yTicks.map((_, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="w-full border-t border-dashed seller-divider"
+                                      style={{ opacity: idx === yTicks.length - 1 ? 0.9 : 0.55 }}
+                                    />
+                                  ))}
+                                </div>
+
+                                {/* Smooth SVG area + trend line */}
+                                {svgPts.length > 0 && (
+                                  <svg
+                                    viewBox="0 0 100 100"
+                                    preserveAspectRatio="none"
+                                    className="absolute inset-0 w-full h-full pointer-events-none"
+                                    aria-hidden="true"
+                                  >
+                                    {areaPath && (
+                                      <path
+                                        d={areaPath}
+                                        fill={barColor}
+                                        opacity="0.08"
+                                      />
+                                    )}
+                                    {svgPts.length > 1 && (
+                                      <polyline
+                                        points={polylineStr}
+                                        fill="none"
+                                        stroke={barColor}
+                                        strokeWidth="1.6"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        vectorEffect="non-scaling-stroke"
+                                        opacity="0.8"
+                                      />
+                                    )}
+                                  </svg>
+                                )}
+
+                                {/* Interactive rounded columns */}
+                                <div
+                                  className="relative z-10 grid h-full items-end gap-2 sm:gap-4 px-1"
+                                  style={{ gridTemplateColumns: `repeat(${monthlySalesData.length}, minmax(0, 1fr))` }}
+                                >
+                                  {monthlySalesData.map((d) => {
+                                    const val = d[chartMetric];
+                                    const pct = maxVal > 0 ? (val / maxVal) * 100 : 0;
+                                    const isActive = activeDatum.key === d.key;
+                                    return (
+                                      <button
+                                        key={d.key}
+                                        type="button"
+                                        onMouseEnter={() => setHoveredMonthKey(d.key)}
+                                        onFocus={() => setHoveredMonthKey(d.key)}
+                                        onClick={() => setHoveredMonthKey(d.key)}
+                                        className="group relative flex flex-col items-center justify-end h-full cursor-pointer focus:outline-none"
+                                        aria-label={`${d.month}: ${formatTick(val)}`}
+                                      >
+                                        <span
+                                          className={`text-[10px] font-mono tabular-nums mb-1.5 transition-opacity ${
+                                            isActive ? "seller-heading font-bold opacity-100" : "seller-muted opacity-75 group-hover:opacity-100"
+                                          }`}
+                                        >
+                                          {formatTick(val)}
+                                        </span>
+                                        <div
+                                          className="w-full max-w-[44px] rounded-t-2xl rounded-b-sm transition-all duration-300"
+                                          style={{
+                                            height: `${val > 0 ? Math.max(8, Math.round(pct)) : 2}%`,
+                                            backgroundColor: barColor,
+                                            opacity: isActive ? 0.92 : 0.32,
+                                          }}
+                                        />
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* X-Axis Labels */}
+                              <div
+                                className="grid gap-2 sm:gap-4 px-1 pt-2.5 text-center"
+                                style={{ gridTemplateColumns: `repeat(${monthlySalesData.length}, minmax(0, 1fr))` }}
+                              >
+                                {monthlySalesData.map((d) => {
+                                  const isActive = activeDatum.key === d.key;
+                                  return (
+                                    <span
+                                      key={d.key}
+                                      className={`text-[11px] truncate transition-colors ${
+                                        isActive ? "seller-heading font-bold" : "seller-muted font-medium"
+                                      }`}
+                                    >
+                                      {d.month}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Compact Footer Totals */}
+                          <div className="pt-3 border-t seller-divider flex flex-wrap items-center justify-between gap-3 text-xs seller-muted tabular-nums">
+                            <span>
+                              {s.dashboard.kpis.monthlySales}:{" "}
+                              <strong className="font-mono seller-heading">₹{totalAmountAll.toLocaleString("en-IN")}</strong>
+                            </span>
+                            <span>
+                              {language === "hi" ? "रूपांतरण दर" : language === "gu" ? "રૂપાંતર દર" : "Enquiry → Order"}:{" "}
+                              <strong className="font-mono seller-heading">{conversionPct}%</strong>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()
                   )}
                 </div>
 
-                <div className="lg:col-span-5 seller-card p-6 space-y-4">
-                  <h3 className="seller-display text-lg seller-heading">{s.analytics.categoryBreakdown}</h3>
-                  <div className="space-y-3">
+                <div className="lg:col-span-4 seller-card p-6 sm:p-7 space-y-5">
+                  <div className="flex items-center gap-3">
+                    <span className="seller-icon-circle seller-icon-circle-success">
+                      <Package className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="seller-display text-lg seller-heading">{s.analytics.categoryBreakdown}</h3>
+                      <p className="text-xs seller-muted tabular-nums">
+                        {myProducts.length} {s.common.units}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-4">
                     {(Object.keys(s.categories) as CraftCategory[])
-                      .map((cat) => ({ cat, count: myProducts.filter((p) => p.category === cat).length }))
+                      .map((cat) => {
+                        const items = myProducts.filter((p) => p.category === cat);
+                        const stockValue = items.reduce((sum, p) => sum + p.price * p.stock, 0);
+                        return { cat, count: items.length, stockValue };
+                      })
                       .filter((x) => x.count > 0)
-                      .map((x) => (
-                        <div key={x.cat} className="space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className="font-medium seller-heading">{s.categories[x.cat]}</span>
-                            <span className="font-mono seller-muted tabular-nums">{x.count}</span>
+                      .sort((a, b) => b.count - a.count)
+                      .map((x) => {
+                        const sharePct = Math.round((x.count / Math.max(1, myProducts.length)) * 100);
+                        return (
+                          <div key={x.cat} className="space-y-1.5">
+                            <div className="flex items-baseline justify-between gap-2 text-xs">
+                              <span className="font-semibold seller-heading truncate">{s.categories[x.cat]}</span>
+                              <span className="font-mono seller-muted tabular-nums shrink-0">
+                                {x.count} ({sharePct}%)
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--seller-card-sub)" }}>
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{
+                                  width: `${Math.max(6, sharePct)}%`,
+                                  backgroundColor: "var(--seller-success)",
+                                }}
+                              />
+                            </div>
+                            <p className="text-[11px] font-mono seller-muted tabular-nums">
+                              ₹{x.stockValue.toLocaleString("en-IN")}
+                            </p>
                           </div>
-                          <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--seller-card-sub)" }}>
-                            <div
-                              className="h-full rounded-full bg-[#c6f03a]"
-                              style={{ width: `${Math.round((x.count / Math.max(1, myProducts.length)) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                   </div>
                 </div>
               </div>
@@ -2075,10 +2388,12 @@ function KpiTile({
   label,
   value,
   accent,
+  icon,
 }: {
   label: string;
   value: string;
   accent: "info" | "success" | "warn" | "indigo";
+  icon?: React.ReactNode;
 }) {
   const dotColor =
     accent === "success"
@@ -2088,6 +2403,34 @@ function KpiTile({
         : accent === "indigo"
           ? "var(--seller-indigo)"
           : "var(--seller-info)";
+  const ringBg =
+    accent === "success"
+      ? "var(--seller-success-bg)"
+      : accent === "warn"
+        ? "var(--seller-warn-bg)"
+        : accent === "indigo"
+          ? "var(--seller-indigo-bg)"
+          : "var(--seller-info-bg)";
+
+  if (icon) {
+    return (
+      <div className="seller-kpi-circle-item">
+        <div
+          className="seller-kpi-circle-badge"
+          style={{ backgroundColor: ringBg, color: dotColor }}
+        >
+          {icon}
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-xs font-medium seller-muted leading-snug">{label}</p>
+          <p className="font-mono text-2xl sm:text-3xl font-bold seller-heading tabular-nums tracking-tight leading-tight">
+            {value}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="seller-card p-5 space-y-2">
       <div className="flex items-center gap-2">
@@ -2116,17 +2459,21 @@ function QuickActionCard({
     <button
       type="button"
       onClick={onClick}
-      className={`text-left p-4 rounded-2xl transition-all cursor-pointer flex flex-col gap-2 border ${
-        highlight
-          ? "bg-[#c6f03a] text-[#0c1a3d] border-transparent hover:brightness-95"
-          : "bg-white/10 text-white border-white/15 hover:bg-white/18"
-      }`}
+      className="seller-qa-circle-item cursor-pointer"
     >
-      <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${highlight ? "bg-[#0c1a3d] text-[#c6f03a]" : "bg-white/15 text-white"}`}>
+      <div
+        className={`seller-qa-circle-badge ${
+          highlight ? "seller-qa-circle-highlight" : "seller-qa-circle-glass"
+        }`}
+      >
         {icon}
       </div>
-      <p className="text-sm font-bold leading-snug">{title}</p>
-      <p className={`text-[11px] leading-snug ${highlight ? "text-[#0c1a3d]/75" : "text-white/75"}`}>{sub}</p>
+      <div className="space-y-1 max-w-[180px]">
+        <p className="text-sm font-bold leading-snug" style={{ color: "var(--seller-hero-ink)" }}>
+          {title}
+        </p>
+        <p className="text-[11px] leading-snug seller-hero-muted">{sub}</p>
+      </div>
     </button>
   );
 }

@@ -518,13 +518,13 @@ export function StandaloneStudio({
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
               {/* Small BEFORE preview */}
               <div className="sm:col-span-4 flex flex-col gap-2">
-                <div className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-square sm:aspect-[4/5] flex items-center justify-center">
+                <div className="relative rounded-[28px] overflow-hidden border seller-divider seller-checker-bg aspect-square sm:aspect-[4/5] flex items-center justify-center">
                   <img
                     src={sourceUrl}
                     alt={st.beforeLabel}
                     className="w-full h-full object-contain"
                   />
-                  <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-[#0c1a3d]/85 text-white">
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-[#0c1a3d]/85 text-white">
                     {st.beforeLabel}
                   </span>
                 </div>
@@ -533,7 +533,7 @@ export function StandaloneStudio({
 
               {/* Main larger AFTER preview */}
               <div className="sm:col-span-8 flex flex-col gap-2">
-                <div className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3] flex items-center justify-center">
+                <div className="relative rounded-[32px] overflow-hidden border seller-divider seller-checker-bg aspect-[4/3] flex items-center justify-center">
                   {enhanced ? (
                     <img
                       src={enhanced}

@@ -1158,6 +1158,54 @@
   "newsletter": [],
   "jobs": [
     {
+      "id": "job-1798011016745-tebi5",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T07:30:16.745Z",
+      "updatedAt": "2026-12-23T07:30:16.749Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798010937241-d9xy1",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T07:28:57.241Z",
+      "updatedAt": "2026-12-23T07:28:57.245Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798010933868-gc2yh",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T07:28:53.868Z",
+      "updatedAt": "2026-12-23T07:28:53.872Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798010920148-5ppp6",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T07:28:40.148Z",
+      "updatedAt": "2026-12-23T07:28:40.152Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798010146912-o5yok",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T07:15:46.912Z",
+      "updatedAt": "2026-12-23T07:15:46.917Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
+      "id": "job-1798010140408-2kyyx",
+      "type": "tts",
+      "status": "failed",
+      "createdAt": "2026-12-23T07:15:40.408Z",
+      "updatedAt": "2026-12-23T07:15:40.414Z",
+      "error": "GEMINI_API_KEY is not configured for server-side voice synthesis."
+    },
+    {
       "id": "job-1798006321029-wdn27",
       "type": "tts",
       "status": "failed",

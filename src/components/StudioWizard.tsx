@@ -885,28 +885,31 @@ export function StudioWizard({
                     </div>
                   </div>
 
-                  {/* Large accessible microphone button */}
-                  <button
-                    type="button"
-                    onClick={toggleRecording}
-                    disabled={transcribing}
-                    className={`w-full min-h-[86px] rounded-3xl font-bold text-base flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      recording
-                        ? "bg-red-600 text-white seller-pulse-ring"
-                        : "seller-btn-primary"
-                    }`}
-                  >
-                    {transcribing ? (
-                      <Loader2 className="w-7 h-7 animate-spin" />
-                    ) : recording ? (
-                      <Square className="w-7 h-7 fill-white" />
-                    ) : (
-                      <Mic className="w-7 h-7" />
-                    )}
-                    <span className="text-sm">
+                  {/* Large circular accessible microphone button */}
+                  <div className="flex flex-col items-center gap-3 py-2">
+                    <button
+                      type="button"
+                      onClick={toggleRecording}
+                      disabled={transcribing}
+                      aria-label={transcribing ? w.transcribing : recording ? w.recordStop : w.recordStart}
+                      className={`w-24 h-24 rounded-full font-bold flex items-center justify-center transition-all cursor-pointer shadow-lg ${
+                        recording
+                          ? "bg-red-600 text-white seller-pulse-ring"
+                          : "seller-btn-primary"
+                      }`}
+                    >
+                      {transcribing ? (
+                        <Loader2 className="w-8 h-8 animate-spin" />
+                      ) : recording ? (
+                        <Square className="w-7 h-7 fill-white" />
+                      ) : (
+                        <Mic className="w-8 h-8" />
+                      )}
+                    </button>
+                    <span className="text-xs font-bold seller-heading">
                       {transcribing ? w.transcribing : recording ? w.recordStop : w.recordStart}
                     </span>
-                  </button>
+                  </div>
 
                   {recording && (
                     <p className="text-xs font-semibold text-center" style={{ color: "var(--seller-danger)" }}>
@@ -1058,7 +1061,7 @@ export function StudioWizard({
                   <WizardNumField label={w.transportCost} value={transportCost} onChange={setTransportCost} />
                 </div>
 
-                <div className="seller-card-sub p-4 flex items-center justify-between">
+                <div className="seller-surface-capsule px-5 py-3 flex items-center justify-between">
                   <span className="text-xs font-semibold seller-muted">{s.pricing.totalProductionCost}</span>
                   <span className="font-mono text-xl font-bold seller-heading tabular-nums">
                     ₹{baseCost.toLocaleString("en-IN")}
