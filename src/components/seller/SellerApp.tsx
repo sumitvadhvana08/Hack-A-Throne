@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
+  Bell,
   Camera,
   Check,
   Copy,
@@ -14,6 +15,7 @@ import {
   Inbox,
   Languages,
   List,
+  LogOut,
   Menu,
   MessageSquare,
   Minus,
@@ -21,8 +23,10 @@ import {
   Plus,
   Search,
   Send,
+  Settings,
   ShoppingBag,
   Sparkles,
+  Store,
   Trash2,
   TrendingUp,
   Undo2,
@@ -45,8 +49,10 @@ import type {
 } from "../../types/index.ts";
 import { ImageWithFallback } from "../ImageWithFallback.tsx";
 import { BrandMark } from "../ui/BrandMark.tsx";
+import { ThemeToggle, type ThemeMode } from "../ui/ThemeToggle.tsx";
 import { VoiceButton } from "../VoiceButton.tsx";
 import { PricingAssistantPage } from "./PricingAssistantPage.tsx";
+import { AiCataloguerPage } from "./AiCataloguerPage.tsx";
 import { interpolate, SELLER_I18N } from "./sellerI18n.ts";
 import { StandaloneStudio } from "./StandaloneStudio.tsx";
 import "./seller.css";
@@ -55,15 +61,20 @@ export type SellerRoute =
   | "dashboard"
   | "products"
   | "studio"
+  | "catalog"
   | "pricing"
   | "orders"
   | "messages"
   | "analytics"
-  | "profile";
+  | "profile"
+  | "settings";
 
 interface SellerAppProps {
   route: SellerRoute;
   onNavigate: (path: string) => void;
+  theme?: ThemeMode;
+  onToggleTheme?: () => void;
+  onLogout?: () => void;
   artisans: Artisan[];
   activeArtisan: Artisan;
   onSelectArtisan: (id: string) => void;
@@ -79,7 +90,7 @@ interface SellerAppProps {
   onToggleOffline: () => void;
   offlineQueue: QueuedListing[];
   onSyncQueue: () => Promise<void>;
-  onOpenWizard: () => void;
+  onOpenWizard: (initialStep?: 1 | 2 | 3 | 4) => void;
   onProductUpdated: (p: Product) => void;
   onProductDeleted: (id: string) => void;
   onInquiryUpdated: (inq: BuyerInquiry, createdOrder?: MarketplaceOrder) => void;
@@ -92,6 +103,9 @@ export function SellerApp(props: SellerAppProps) {
   const {
     route,
     onNavigate,
+    theme = "light",
+    onToggleTheme,
+    onLogout,
     activeArtisan,
     language,
     onSelectLanguage,
@@ -150,6 +164,14 @@ export function SellerApp(props: SellerAppProps) {
 
   // LHS Sidebar drawer toggle state
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Settings state
+  const [notifEnquiries, setNotifEnquiries] = useState(true);
+  const [notifOrders, setNotifOrders] = useState(true);
+  const [notifQuotes, setNotifQuotes] = useState(true);
+  const [defaultMoq, setDefaultMoq] = useState(5);
+  const [defaultLeadDays, setDefaultLeadDays] = useState(10);
+  const [acceptCustomOrders, setAcceptCustomOrders] = useState(true);
 
   // Toast notifications
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -381,6 +403,13 @@ export function SellerApp(props: SellerAppProps) {
       mobilePrimary: true,
     },
     {
+      key: "ai-catalogue",
+      label: "AI Catalogue",
+      icon: <Sparkles className="w-4 h-4" />,
+      active: route === "catalog",
+      onClick: () => onNavigate("/seller/catalog"),
+    },
+    {
       key: "pricing",
       label: s.nav.pricing,
       icon: <TrendingUp className="w-4 h-4" />,
@@ -395,6 +424,7 @@ export function SellerApp(props: SellerAppProps) {
       badge: pendingEnquiriesCount || undefined,
       onClick: () => {
         setOrderSection("enquiries");
+        setEnquiryTab("all");
         onNavigate("/seller/orders");
       },
       mobilePrimary: true,
@@ -431,6 +461,13 @@ export function SellerApp(props: SellerAppProps) {
       active: route === "profile",
       onClick: () => onNavigate("/seller/profile"),
       mobilePrimary: true,
+    },
+    {
+      key: "settings",
+      label: "Settings",
+      icon: <Settings className="w-4 h-4" />,
+      active: route === "settings",
+      onClick: () => onNavigate("/seller/settings"),
     },
   ];
 
@@ -704,7 +741,7 @@ export function SellerApp(props: SellerAppProps) {
     <div className="seller-root seller-canvas min-h-screen flex flex-col">
       {/* SEPARATED FULL-WIDTH TOP NAVBAR (matching Buyer side design & theme) */}
       <header className="sticky top-0 z-30 w-full pallet-glass border-x-0 border-t-0 border-b border-pb-border text-pb-ink">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[61px] flex items-center justify-between gap-4">
+        <div className="w-full px-3 sm:px-5 h-[61px] flex items-center justify-between gap-4">
           {/* LHS: Mobile menu button + Logo */}
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -810,7 +847,7 @@ export function SellerApp(props: SellerAppProps) {
               type="button"
               onClick={() => {
                 setSidebarOpen(false);
-                onOpenWizard();
+                onOpenWizard(1);
               }}
               className="seller-btn-primary w-full min-h-[44px] mb-4 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -874,7 +911,7 @@ export function SellerApp(props: SellerAppProps) {
         <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-pb-border bg-pb-paper/90 p-4 sticky top-[61px] h-[calc(100vh-61px)]">
           <button
             type="button"
-            onClick={onOpenWizard}
+            onClick={() => onOpenWizard(1)}
             className="seller-btn-primary w-full min-h-[44px] mb-4 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -973,7 +1010,7 @@ export function SellerApp(props: SellerAppProps) {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={onOpenWizard}
+                    onClick={() => onOpenWizard(1)}
                     className="seller-btn-primary min-h-[46px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
@@ -1030,7 +1067,7 @@ export function SellerApp(props: SellerAppProps) {
                     icon={<Sparkles className="w-7 h-7" />}
                     title={s.dashboard.qaCatalog}
                     sub={s.dashboard.qaCatalogSub}
-                    onClick={onOpenWizard}
+                    onClick={() => onNavigate("/seller/catalog")}
                     highlight
                   />
                   <QuickActionCard
@@ -1057,181 +1094,317 @@ export function SellerApp(props: SellerAppProps) {
                 </div>
               </div>
 
-              {/* Sales Overview (only real recorded orders) + AI Recommendations */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 seller-card p-6 sm:p-7 space-y-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="seller-icon-circle seller-icon-circle-info">
-                        <BarChart3 className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="seller-display text-lg seller-heading">{s.dashboard.salesOverview}</h3>
-                        <p className="text-xs seller-muted">{s.dashboard.salesSubtitle}</p>
-                      </div>
+              {/* 1. RECENT QUOTATIONS & BUYER REQUESTS */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-5 sm:p-6 shadow-card space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pb-zest text-[#0c1a3d]">
+                      <Inbox className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold text-pb-ink tracking-tight">
+                        Recent Quotations &amp; Buyer Requests
+                      </h2>
+                      <p className="text-xs text-pb-ink-muted">
+                        Click any request to view details, respond, or send a counter-offer.
+                      </p>
                     </div>
-                    <p className="font-mono text-2xl font-bold seller-heading tabular-nums shrink-0">
-                      ₹{recordedSales.toLocaleString("en-IN")}
-                    </p>
                   </div>
-
-                  {myOrders.length === 0 ? (
-                    <div className="seller-card-sub p-6 text-center text-xs seller-muted">
-                      {s.analytics.noRevenueData}
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        <div className="seller-card-sub p-3">
-                          <span className="text-[11px] seller-muted block">{s.dashboard.kpis.totalOrdersCompleted}</span>
-                          <span className="font-mono text-lg font-bold seller-heading tabular-nums">
-                            {myOrders.filter((o) => o.status === "completed").length}
-                          </span>
-                        </div>
-                        <div className="seller-card-sub p-3">
-                          <span className="text-[11px] seller-muted block">{s.analytics.confirmedOrders}</span>
-                          <span className="font-mono text-lg font-bold seller-heading tabular-nums">
-                            {myOrders.length}
-                          </span>
-                        </div>
-                        <div className="seller-card-sub p-3">
-                          <span className="text-[11px] seller-muted block">{s.analytics.avgOrderValue}</span>
-                          <span className="font-mono text-lg font-bold seller-heading tabular-nums">
-                            ₹{avgOrderValue.toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="space-y-2 pt-2">
-                        {myOrders.slice(0, 3).map((ord) => (
-                          <div key={ord.id} className="flex items-center justify-between gap-2 text-xs py-2 border-b last:border-0 seller-divider">
-                            <div className="min-w-0">
-                              <p className="font-semibold seller-heading truncate">{ord.productTitle}</p>
-                              <p className="seller-muted truncate">{ord.buyerOrganization} · {ord.quantity} {s.common.units}</p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-mono font-bold seller-heading tabular-nums">
-                                ₹{ord.totalAmount.toLocaleString("en-IN")}
-                              </span>
-                              {renderBadge(ord.status)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="lg:col-span-5 seller-card p-6 space-y-4">
-                  <h3 className="seller-display text-lg seller-heading">{s.dashboard.aiTipsTitle}</h3>
-                  <div className="space-y-2.5">
-                    {recommendations.map((rec, i) => (
-                      <div key={i} className="seller-card-sub p-3.5 space-y-2">
-                        <p className="text-xs seller-heading leading-relaxed">{rec.text}</p>
-                        <button
-                          type="button"
-                          onClick={rec.onClick}
-                          className="text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                          style={{ color: "var(--seller-info)" }}
-                        >
-                          {rec.actionLabel}
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Recent Products & Recent Buyer Enquiries */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="seller-card p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="seller-display text-lg seller-heading">{s.dashboard.recentProducts}</h3>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate("/seller/products")}
-                      className="text-xs font-semibold seller-muted hover:opacity-100 cursor-pointer"
-                    >
-                      {s.dashboard.viewAll} →
-                    </button>
-                  </div>
-                  {myProducts.length === 0 ? (
-                    <p className="text-xs seller-muted">{s.dashboard.noRecentProducts}</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {myProducts.slice(0, 4).map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setDetailModal(p)}
-                          className="w-full text-left flex items-center gap-3 p-2.5 seller-card-sub hover:border-[#477fe8] transition-colors cursor-pointer"
-                        >
-                          <img src={p.imageUrl} alt={p.titleEn} className="w-12 h-12 rounded-xl object-cover shrink-0" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold seller-heading truncate">
-                              {language === "hi" ? p.titleHi : p.titleEn}
-                            </p>
-                            <p className="text-xs seller-muted tabular-nums">
-                              ₹{p.price.toLocaleString("en-IN")} · {s.products.stock}: {p.stock}
-                            </p>
-                          </div>
-                          {renderBadge(p.published ? (p.stock > 0 ? "published" : "out_of_stock") : "draft")}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="seller-card p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="seller-display text-lg seller-heading">{s.dashboard.recentEnquiries}</h3>
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
                         setOrderSection("enquiries");
+                        setEnquiryTab("countered");
                         onNavigate("/seller/orders");
                       }}
-                      className="text-xs font-semibold seller-muted hover:opacity-100 cursor-pointer"
+                      className="rounded-full border border-pb-border bg-pb-paper px-3.5 py-1.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist transition-colors cursor-pointer"
                     >
-                      {s.dashboard.viewAll} →
+                      Quotations ({myInquiries.filter((i) => i.status === "countered").length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderSection("enquiries");
+                        setEnquiryTab("all");
+                        onNavigate("/seller/orders");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-pb-ink px-4 py-1.5 text-xs font-semibold text-pb-paper hover:opacity-90 transition-opacity cursor-pointer"
+                    >
+                      <span>View All</span>
+                      <ArrowRight className="size-3.5" />
                     </button>
                   </div>
-                  {myInquiries.length === 0 ? (
-                    <p className="text-xs seller-muted">{s.dashboard.noRecentEnquiries}</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {myInquiries.slice(0, 4).map((inq) => (
-                        <div key={inq.id} className="flex items-center justify-between gap-3 p-3 seller-card-sub">
+                </div>
+
+                {myInquiries.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-pb-border bg-pb-mist/50 p-8 text-center text-xs text-pb-ink-muted">
+                    {s.dashboard.noRecentEnquiries}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-pb-border rounded-2xl border border-pb-border bg-pb-paper overflow-hidden">
+                    {myInquiries.slice(0, 5).map((inq) => (
+                      <button
+                        key={inq.id}
+                        type="button"
+                        onClick={() => {
+                          setOrderSection("enquiries");
+                          setEnquiryTab(inq.status === "countered" ? "countered" : "all");
+                          onNavigate("/seller/orders");
+                        }}
+                        className="w-full px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-pb-mist/60 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <img
+                            src={inq.productImage}
+                            alt={inq.productTitle}
+                            className="size-12 rounded-xl object-cover shrink-0 border border-pb-border"
+                          />
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold seller-heading truncate">{inq.productTitle}</p>
-                            <p className="text-xs seller-muted truncate">
+                            <p className="text-sm font-bold text-pb-ink truncate">
+                              {inq.productTitle}
+                            </p>
+                            <p className="text-xs text-pb-ink-muted truncate mt-0.5">
                               {inq.organization} · {inq.quantity} {s.common.units}
                             </p>
                           </div>
-                          {renderBadge(inq.status)}
                         </div>
-                      ))}
-                    </div>
-                  )}
 
-                  {myNotifications.length > 0 && (
-                    <div className="pt-3 border-t seller-divider space-y-2">
-                      <p className="text-xs font-bold seller-muted uppercase tracking-wider">{s.dashboard.alertsTitle}</p>
-                      {myNotifications.slice(0, 2).map((n) => (
-                        <div key={n.id} className="seller-alert-info rounded-2xl p-3 space-y-2 text-xs">
-                          <p className="leading-relaxed">{n.messages[language] || n.messages.en}</p>
-                          <div className="flex items-center gap-2">
-                            <VoiceButton text={n.messages[language] || n.messages.en} language={language} offline={false} compact label={s.common.listen} />
-                            <button type="button" onClick={() => onNotificationRead(n.id)} className="underline font-semibold cursor-pointer">
-                              {s.common.dismiss}
-                            </button>
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                          <div className="text-left sm:text-right">
+                            <p className="font-mono text-sm font-bold text-pb-ink tabular-nums">
+                              ₹{(inq.counterPricePerUnit || inq.offeredPricePerUnit).toLocaleString("en-IN")}
+                              <span className="font-sans text-[11px] font-medium text-pb-ink-muted"> / unit</span>
+                            </p>
+                            {inq.counterPricePerUnit && (
+                              <p className="text-[10px] font-medium text-pb-ink-muted">
+                                Offered: ₹{inq.offeredPricePerUnit.toLocaleString("en-IN")}
+                              </p>
+                            )}
+                          </div>
+                          {renderBadge(inq.status)}
+                          <ArrowRight className="size-4 text-pb-ink-muted hidden sm:block" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* 2. RECENT ORDERS */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-5 sm:p-6 shadow-card space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pb-ink text-pb-zest">
+                      <ShoppingBag className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold text-pb-ink tracking-tight">
+                        Recent Orders
+                      </h2>
+                      <p className="text-xs text-pb-ink-muted">
+                        Track confirmed bulk orders and update fulfillment status.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderSection("orders");
+                      onNavigate("/seller/orders");
+                    }}
+                    className="inline-flex w-fit items-center gap-1.5 rounded-full bg-pb-ink px-4 py-1.5 text-xs font-semibold text-pb-paper hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+                  >
+                    <span>View All Orders</span>
+                    <ArrowRight className="size-3.5" />
+                  </button>
+                </div>
+
+                {myOrders.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-pb-border bg-pb-mist/50 p-8 text-center text-xs text-pb-ink-muted">
+                    {s.analytics.noRevenueData}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-pb-border rounded-2xl border border-pb-border bg-pb-paper overflow-hidden">
+                    {myOrders.slice(0, 5).map((ord) => (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => {
+                          setOrderSection("orders");
+                          setOrderStatusTab("all");
+                          onNavigate("/seller/orders");
+                        }}
+                        className="w-full px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-pb-mist/60 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <img
+                            src={ord.productImage}
+                            alt={ord.productTitle}
+                            className="size-12 rounded-xl object-cover shrink-0 border border-pb-border"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[11px] font-bold text-pb-ink bg-pb-mist px-2 py-0.5 rounded-full border border-pb-border">
+                                {ord.orderNumber}
+                              </span>
+                              <p className="text-sm font-bold text-pb-ink truncate">
+                                {ord.productTitle}
+                              </p>
+                            </div>
+                            <p className="text-xs text-pb-ink-muted truncate mt-0.5">
+                              {ord.buyerOrganization} · {ord.quantity} {s.common.units} · {ord.deliveryLocation}
+                            </p>
                           </div>
                         </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                          <p className="font-mono text-sm font-bold text-pb-ink tabular-nums">
+                            ₹{ord.totalAmount.toLocaleString("en-IN")}
+                          </p>
+                          {renderBadge(ord.status)}
+                          <ArrowRight className="size-4 text-pb-ink-muted hidden sm:block" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* 3. SALES ANALYTICS */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-5 sm:p-6 shadow-card space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pb-tangerine text-[#0c1a3d]">
+                      <BarChart3 className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold text-pb-ink tracking-tight">
+                        Sales Analytics
+                      </h2>
+                      <p className="text-xs text-pb-ink-muted">
+                        Monthly performance across recorded orders and enquiries.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-full border border-pb-border bg-pb-paper p-1">
+                      {(
+                        [
+                          { id: "amount", label: "Revenue" },
+                          { id: "ordersCount", label: "Orders" },
+                          { id: "enquiriesCount", label: "Enquiries" },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setChartMetric(m.id)}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                            chartMetric === m.id
+                              ? "bg-pb-ink text-pb-paper"
+                              : "text-pb-ink-muted hover:text-pb-ink"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
                       ))}
                     </div>
-                  )}
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("/seller/analytics")}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-3.5 py-1.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist transition-colors cursor-pointer"
+                    >
+                      <span>Full Analytics</span>
+                      <ArrowRight className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
+
+                {/* Summary Metrics */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-2xl border border-pb-border bg-pb-paper p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-pb-ink-muted block">
+                      Total Recorded Sales
+                    </span>
+                    <span className="font-mono text-2xl font-bold text-pb-ink tabular-nums mt-1 block">
+                      ₹{recordedSales.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-2xl border border-pb-border bg-pb-paper p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-pb-ink-muted block">
+                      {s.analytics.confirmedOrders}
+                    </span>
+                    <span className="font-mono text-2xl font-bold text-pb-ink tabular-nums mt-1 block">
+                      {myOrders.length}
+                    </span>
+                  </div>
+                  <div className="rounded-2xl border border-pb-border bg-pb-paper p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-pb-ink-muted block">
+                      {s.analytics.avgOrderValue}
+                    </span>
+                    <span className="font-mono text-2xl font-bold text-pb-ink tabular-nums mt-1 block">
+                      ₹{avgOrderValue.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Bar Chart */}
+                {monthlySalesData.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-pb-border bg-pb-mist/50 p-10 text-center text-xs text-pb-ink-muted">
+                    No monthly sales data recorded yet. Orders and enquiries will appear here automatically.
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-pb-border bg-pb-paper p-5">
+                    <div className="flex items-end gap-3 sm:gap-5 h-48 pt-6">
+                      {(() => {
+                        const maxVal = Math.max(
+                          ...monthlySalesData.map((d) => d[chartMetric]),
+                          1
+                        );
+                        return monthlySalesData.map((d) => {
+                          const value = d[chartMetric];
+                          const pct = Math.max((value / maxVal) * 100, value > 0 ? 8 : 3);
+                          const isHovered = hoveredMonthKey === d.key;
+                          const formatted =
+                            chartMetric === "amount"
+                              ? `₹${value.toLocaleString("en-IN")}`
+                              : String(value);
+                          return (
+                            <div
+                              key={d.key}
+                              onMouseEnter={() => setHoveredMonthKey(d.key)}
+                              onMouseLeave={() => setHoveredMonthKey(null)}
+                              className="flex-1 flex flex-col items-center justify-end h-full gap-2 min-w-0"
+                            >
+                              <span
+                                className={`font-mono text-[10px] sm:text-xs font-bold tabular-nums transition-opacity ${
+                                  isHovered ? "text-pb-ink opacity-100" : "text-pb-ink-muted opacity-80"
+                                }`}
+                              >
+                                {formatted}
+                              </span>
+                              <div className="w-full max-w-[54px] flex-1 flex items-end rounded-xl bg-pb-mist/60 overflow-hidden">
+                                <div
+                                  className={`w-full rounded-t-xl transition-all duration-300 ${
+                                    isHovered ? "bg-pb-zest" : "bg-pb-ink"
+                                  }`}
+                                  style={{ height: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] font-semibold text-pb-ink-muted truncate w-full text-center">
+                                {d.month}
+                              </span>
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                  </div>
+                )}
+              </section>
             </div>
           )}
 
@@ -1266,7 +1439,7 @@ export function SellerApp(props: SellerAppProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={onOpenWizard}
+                    onClick={() => onOpenWizard(1)}
                     className="seller-btn-primary min-h-[42px] px-4 rounded-full text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
@@ -1313,7 +1486,7 @@ export function SellerApp(props: SellerAppProps) {
                   <p className="text-xs seller-muted max-w-md mx-auto">{s.products.emptyDesc}</p>
                   <button
                     type="button"
-                    onClick={onOpenWizard}
+                    onClick={() => onOpenWizard(1)}
                     className="seller-btn-primary min-h-[44px] px-5 rounded-full text-sm cursor-pointer"
                   >
                     {s.common.addNewProduct}
@@ -1482,41 +1655,18 @@ export function SellerApp(props: SellerAppProps) {
           {/* ============== BUYER ENQUIRIES & ORDERS (STRICTLY SEPARATE SECTIONS) ============== */}
           {route === "orders" && (
             <div className="space-y-6">
-              {/* Top Section Switcher */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <h1 className="seller-display text-2xl sm:text-3xl seller-heading">
-                    {orderSection === "enquiries" ? s.enquiries.title : s.orders.title}
-                  </h1>
-                  <p className="text-sm seller-muted">
-                    {orderSection === "enquiries" ? s.enquiries.subtitle : s.orders.subtitle}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 seller-card-sub p-1.5 rounded-full">
-                  <button
-                    type="button"
-                    onClick={() => setOrderSection("enquiries")}
-                    className={`min-h-[38px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                      orderSection === "enquiries" ? "seller-nav-item-active" : "seller-muted"
-                    }`}
-                  >
-                    <Inbox className="w-3.5 h-3.5" />
-                    <span>{s.nav.enquiries}</span>
-                    <span className="font-mono text-[10px] opacity-80">({myInquiries.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOrderSection("orders")}
-                    className={`min-h-[38px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                      orderSection === "orders" ? "seller-nav-item-active" : "seller-muted"
-                    }`}
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" />
-                    <span>{s.nav.orders}</span>
-                    <span className="font-mono text-[10px] opacity-80">({myOrders.length})</span>
-                  </button>
-                </div>
+              {/* Section Heading (switched via LHS sidebar — separate Enquiries, Orders, Quotations) */}
+              <div className="space-y-1">
+                <h1 className="seller-display text-2xl sm:text-3xl seller-heading">
+                  {orderSection === "enquiries"
+                    ? enquiryTab === "countered"
+                      ? "Quotations"
+                      : s.enquiries.title
+                    : s.orders.title}
+                </h1>
+                <p className="text-sm seller-muted">
+                  {orderSection === "enquiries" ? s.enquiries.subtitle : s.orders.subtitle}
+                </p>
               </div>
 
               {/* ENQUIRIES VIEW */}
@@ -2273,6 +2423,203 @@ export function SellerApp(props: SellerAppProps) {
                 <span>{profileSaving ? s.common.loading : s.profile.saveBtn}</span>
               </button>
             </form>
+          )}
+
+          {/* ============== STANDALONE AI CATALOGUER PAGE ============== */}
+          {route === "catalog" && (
+            <AiCataloguerPage
+              artisan={activeArtisan}
+              language={language}
+              onCreateListing={() => onOpenWizard(1)}
+            />
+          )}
+
+          {/* ============== SETTINGS ============== */}
+          {route === "settings" && (
+            <div className="max-w-3xl space-y-6">
+              <div className="space-y-1">
+                <h1 className="seller-display text-2xl sm:text-3xl seller-heading">
+                  Settings
+                </h1>
+                <p className="text-sm seller-muted">
+                  Manage your language, notifications, store defaults, appearance, and account.
+                </p>
+              </div>
+
+              {/* Language Preference */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Languages className="size-5 text-pb-ink" />
+                  <h2 className="text-base font-bold text-pb-ink">Language Preference</h2>
+                </div>
+                <p className="text-xs text-pb-ink-muted">
+                  Choose the language for your studio interface and voice guidance.
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {LANGUAGES.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      onClick={() => handleLanguageChange(l.code)}
+                      className={`h-11 rounded-full border text-sm font-semibold transition-colors cursor-pointer ${
+                        language === l.code
+                          ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
+                          : "bg-pb-paper border-pb-border text-pb-ink hover:bg-pb-mist"
+                      }`}
+                    >
+                      {l.nativeLabel}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* Appearance */}
+              {onToggleTheme && (
+                <section className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card flex items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-pb-ink">Appearance</h2>
+                    <p className="text-xs text-pb-ink-muted mt-0.5">
+                      Currently using {theme === "dark" ? "Dark" : "Light"} mode.
+                    </p>
+                  </div>
+                  <ThemeToggle theme={theme} onToggle={onToggleTheme} className="size-11" />
+                </section>
+              )}
+
+              {/* Notifications */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Bell className="size-5 text-pb-ink" />
+                  <h2 className="text-base font-bold text-pb-ink">Notifications</h2>
+                </div>
+                <div className="space-y-3">
+                  {[
+                    { label: "New buyer enquiries", checked: notifEnquiries, toggle: () => setNotifEnquiries((v) => !v) },
+                    { label: "Confirmed order & shipping updates", checked: notifOrders, toggle: () => setNotifOrders((v) => !v) },
+                    { label: "Quotation responses & counter-offers", checked: notifQuotes, toggle: () => setNotifQuotes((v) => !v) },
+                  ].map((item) => (
+                    <div key={item.label} className="flex items-center justify-between gap-4 py-1">
+                      <span className="text-sm font-medium text-pb-ink">{item.label}</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={item.checked}
+                        onClick={item.toggle}
+                        className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
+                          item.checked ? "bg-pb-zest" : "bg-pb-border"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-xs transition-transform ${
+                            item.checked ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Store & Order Defaults */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Store className="size-5 text-pb-ink" />
+                  <h2 className="text-base font-bold text-pb-ink">Store &amp; Order Defaults</h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Default MOQ (units)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={defaultMoq}
+                      onChange={(e) => setDefaultMoq(Math.max(1, Number(e.target.value)))}
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm font-mono text-pb-ink"
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs font-semibold text-pb-ink-muted">
+                    <span>Default Lead Time (days)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={defaultLeadDays}
+                      onChange={(e) => setDefaultLeadDays(Math.max(1, Number(e.target.value)))}
+                      className="w-full h-11 px-4 rounded-full bg-pb-paper border border-pb-border text-sm font-mono text-pb-ink"
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between gap-4 pt-1">
+                  <div>
+                    <p className="text-sm font-medium text-pb-ink">Accept custom bulk orders</p>
+                    <p className="text-xs text-pb-ink-muted">Allow buyers to request custom sizes or colors</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={acceptCustomOrders}
+                    onClick={() => setAcceptCustomOrders((v) => !v)}
+                    className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
+                      acceptCustomOrders ? "bg-pb-zest" : "bg-pb-border"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-xs transition-transform ${
+                        acceptCustomOrders ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => showToast("Settings saved.")}
+                    className="seller-btn-primary h-10 px-6 rounded-full text-sm inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Check className="size-4" />
+                    <span>Save Preferences</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Account & Actions */}
+              <section className="pallet-glass rounded-[24px] border border-pb-border p-6 shadow-card space-y-4">
+                <h2 className="text-base font-bold text-pb-ink">Account</h2>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-pb-mist border border-pb-border p-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={activeArtisan.avatarUrl}
+                      alt={activeArtisan.name}
+                      className="size-11 rounded-full object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-pb-ink truncate">{activeArtisan.name}</p>
+                      <p className="text-xs text-pb-ink-muted truncate">
+                        {activeArtisan.cluster} · {activeArtisan.phoneMasked}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("/seller/profile")}
+                      className="h-9 px-4 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer"
+                    >
+                      Edit Profile
+                    </button>
+                    {onLogout && (
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        className="h-9 px-4 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <LogOut className="size-3.5" />
+                        <span>Log out</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+            </div>
           )}
         </main>
       </div>

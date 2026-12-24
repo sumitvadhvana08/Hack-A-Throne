@@ -92,6 +92,7 @@ export default function App() {
   const [offlineMode, setOfflineMode] = useState(false);
   const [offlineQueue, setOfflineQueue] = useState<QueuedListing[]>(() => loadOfflineQueue());
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardInitialStep, setWizardInitialStep] = useState<1 | 2 | 3 | 4>(1);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = window.localStorage.getItem("kalasetu_theme");
     return saved === "dark" ? "dark" : "light";
@@ -435,11 +436,13 @@ export default function App() {
         "dashboard",
         "products",
         "studio",
+        "catalog",
         "pricing",
         "orders",
         "messages",
         "analytics",
         "profile",
+        "settings",
       ];
       const sellerRoute: SellerRoute = valid.includes(seg as SellerRoute)
         ? (seg as SellerRoute)
@@ -448,6 +451,9 @@ export default function App() {
         <SellerApp
           route={sellerRoute}
           onNavigate={navigate}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onLogout={handleLogout}
           artisans={artisans}
           activeArtisan={activeArtisan}
           onSelectArtisan={setActiveArtisanId}
@@ -463,7 +469,10 @@ export default function App() {
           onToggleOffline={() => setOfflineMode((v) => !v)}
           offlineQueue={offlineQueue}
           onSyncQueue={handleSyncQueue}
-          onOpenWizard={() => setWizardOpen(true)}
+          onOpenWizard={(initialStep = 1) => {
+            setWizardInitialStep(initialStep);
+            setWizardOpen(true);
+          }}
           onProductUpdated={handleProductUpdated}
           onProductDeleted={handleProductDeleted}
           onInquiryUpdated={handleInquiryUpdated}
@@ -565,6 +574,7 @@ export default function App() {
           language={language}
           offlineMode={offlineMode}
           geminiConfigured={geminiConfigured}
+          initialStep={wizardInitialStep}
           onClose={() => setWizardOpen(false)}
           onPublished={(product) => {
             handleProductCreated(product);

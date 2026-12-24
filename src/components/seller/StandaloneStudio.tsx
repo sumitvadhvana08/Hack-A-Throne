@@ -625,38 +625,18 @@ export function StandaloneStudio({
 
             <button
               type="button"
-              onClick={handleUndo}
-              disabled={!history.length}
-              className="seller-btn-secondary min-h-[44px] px-3.5 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Undo2 className="w-4 h-4" />
-              <span>{st.undoBtn}</span>
-            </button>
-
-            <button
-              type="button"
               onClick={handleResetAll}
-              className="seller-btn-secondary min-h-[44px] px-3.5 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
+              className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               <span>{st.resetBtn}</span>
             </button>
 
-            <div className="flex flex-wrap gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={handleAICheck}
-                disabled={analyzing}
-                className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                {analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                <span>{st.aiCheckBtn}</span>
-              </button>
-
+            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
               <button
                 type="button"
                 onClick={() => enhanced && exportResizedDownload(enhanced, 1080, activeParams.format, "kalasetu-studio-1080")}
-                className="seller-btn-secondary min-h-[44px] px-3.5 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
+                className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>{st.export1080}</span>
@@ -664,34 +644,20 @@ export function StandaloneStudio({
 
               <button
                 type="button"
-                onClick={() => enhanced && exportResizedDownload(enhanced, 600, activeParams.format, "kalasetu-studio-600")}
-                className="seller-btn-secondary min-h-[44px] px-3.5 rounded-full text-xs cursor-pointer"
+                onClick={() => setAttachOpen(true)}
+                disabled={!products.length || !enhanced}
+                className="seller-btn-primary min-h-[44px] px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
-                {st.export600}
+                <Check className="w-4 h-4" />
+                <span>{st.saveEnhancedBtn}</span>
               </button>
             </div>
           </div>
 
-          {/* Primary Save / Use for listing bar */}
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setAttachOpen(true)}
-              disabled={!products.length || !enhanced}
-              className="seller-btn-ink min-h-[46px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer"
-            >
-              <Check className="w-4 h-4" />
-              <span>{st.saveEnhancedBtn}</span>
-            </button>
-            {onUseForNewListing && (
-              <button
-                type="button"
-                onClick={() => onUseForNewListing(sourceUrl, enhanced || sourceUrl, category)}
-                disabled={!enhanced}
-                className="seller-btn-primary min-h-[46px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer"
-              >
-                <ImagePlus className="w-4 h-4" />
-                <span>{st.useForNewListingBtn}</span>
+          <div className="hidden">
+            {false && (
+              <button type="button" onClick={() => onUseForNewListing?.(sourceUrl, enhanced || sourceUrl, category)}>
+                {st.useForNewListingBtn}
               </button>
             )}
           </div>

@@ -4,9 +4,13 @@ import {
   ArrowRight,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Loader2,
   Mic,
+  RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Upload,
@@ -45,6 +49,13 @@ const SAMPLE_PHOTOS: Array<{ label: string; category: CraftCategory; url: string
   { label: "Terracotta Necklace", category: "jewelry", url: "/src/assets/images/craft_terracotta_necklace_1797765148686.jpg" },
 ];
 
+const BACKDROP_SWATCHES: Array<{ id: BackdropStyle; swatch: string }> = [
+  { id: "white", swatch: "#FFFFFF" },
+  { id: "stone", swatch: "#EFECE6" },
+  { id: "linen", swatch: "#F5EBDD" },
+  { id: "ice", swatch: "#E5EFFB" },
+];
+
 type SpeechRecognitionInstance = {
   lang: string;
   continuous: boolean;
@@ -70,6 +81,7 @@ interface StudioWizardProps {
   language: LanguageCode;
   offlineMode: boolean;
   geminiConfigured: boolean;
+  initialStep?: 1 | 2 | 3 | 4;
   onClose: () => void;
   onPublished: (product: Product) => void;
   onQueuedOffline: (draft: Partial<Product>) => void;
@@ -80,6 +92,7 @@ export function StudioWizard({
   language,
   offlineMode,
   geminiConfigured,
+  initialStep = 1,
   onClose,
   onPublished,
   onQueuedOffline,
@@ -87,10 +100,10 @@ export function StudioWizard({
   const s = SELLER_I18N[language];
   const w = s.wizard;
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Step 1: Photo Studio State (supports handoff from StandaloneStudio via sessionStorage)
+  // Step 1: Photo Studio State
   const [category, setCategory] = useState<CraftCategory>(artisan.craftFocus);
   const [rawImageUrl, setRawImageUrl] = useState<string>(SAMPLE_PHOTOS[1].url);
   const [enhancedImageUrl, setEnhancedImageUrl] = useState<string>("");
@@ -100,6 +113,11 @@ export function StudioWizard({
   const [enhancing, setEnhancing] = useState(false);
   const [imageAnalysis, setImageAnalysis] = useState<ImageAnalysisOutput | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
+  const [sliderPos, setSliderPos] = useState(50);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const compareRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingSliderRef = useRef(false);
 
   // Camera
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -156,7 +174,7 @@ export function StudioWizard({
   const [productionDays, setProductionDays] = useState(10);
   const [publishing, setPublishing] = useState(false);
 
-  // Check if user sent an image from StandaloneStudio
+  // Handoff from StandaloneStudio
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem("kalasetu_studio_handoff");
@@ -179,30 +197,35 @@ export function StudioWizard({
     }
   }, []);
 
-  // Keep inputLang aligned with UI language initially
   useEffect(() => {
     setInputLang(language);
   }, [language]);
 
-  // Auto-enhance photo whenever source/backdrop/format/category changes (unless preserving handoff initially)
-  useEffect(() => {
-    if (handoffEnhanced && enhancedImageUrl) return;
-    let active = true;
+  // Manual AI enhancement trigger (only enhances when user clicks "Enhance Image with AI")
+  async function handleEnhanceWithAI() {
+    if (!rawImageUrl) return;
+    setErrorMsg(null);
     setEnhancing(true);
-    enhanceProductImage(rawImageUrl, { backdrop, format, category, outputSize: 900, sharpnessOffset: 6 })
-      .then((out) => {
-        if (active) setEnhancedImageUrl(out);
-      })
-      .catch(() => {
-        if (active) setEnhancedImageUrl(rawImageUrl);
-      })
-      .finally(() => {
-        if (active) setEnhancing(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [rawImageUrl, backdrop, format, category, handoffEnhanced, enhancedImageUrl]);
+    setHandoffEnhanced(false);
+    try {
+      const [out] = await Promise.all([
+        enhanceProductImage(rawImageUrl, {
+          backdrop,
+          format,
+          category,
+          outputSize: 960,
+          sharpnessOffset: 6,
+        }),
+        new Promise((resolve) => window.setTimeout(resolve, 900)),
+      ]);
+      setEnhancedImageUrl(out);
+      setCompareMode(false);
+    } catch {
+      setErrorMsg("Could not enhance image. Please try again.");
+    } finally {
+      setEnhancing(false);
+    }
+  }
 
   useEffect(() => {
     if (!cameraOpen || !videoRef.current) return;
@@ -216,6 +239,33 @@ export function StudioWizard({
     return () => {
       stopCamera();
       stopAllRecording();
+    };
+  }, []);
+
+  // Before/After draggable slider listeners
+  useEffect(() => {
+    const onMove = (clientX: number) => {
+      if (!isDraggingSliderRef.current || !compareRef.current) return;
+      const rect = compareRef.current.getBoundingClientRect();
+      const pct = Math.min(Math.max(((clientX - rect.left) / rect.width) * 100, 0), 100);
+      setSliderPos(pct);
+    };
+    const handleMouseMove = (e: MouseEvent) => onMove(e.clientX);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches[0]) onMove(e.touches[0].clientX);
+    };
+    const stop = () => {
+      isDraggingSliderRef.current = false;
+    };
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("touchmove", handleTouchMove);
+    window.addEventListener("mouseup", stop);
+    window.addEventListener("touchend", stop);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("mouseup", stop);
+      window.removeEventListener("touchend", stop);
     };
   }, []);
 
@@ -259,7 +309,7 @@ export function StudioWizard({
       setTimeout(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
+          videoRef.current.play().catch(() => { });
         }
       }, 60);
     } catch {
@@ -278,6 +328,7 @@ export function StudioWizard({
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     setHandoffEnhanced(false);
     setRawImageUrl(canvas.toDataURL("image/jpeg", 0.88));
+    setCompareMode(false);
     stopCamera();
     setImageAnalysis(null);
   }
@@ -290,6 +341,7 @@ export function StudioWizard({
       if (typeof reader.result === "string") {
         setHandoffEnhanced(false);
         setRawImageUrl(reader.result);
+        setCompareMode(false);
         setImageAnalysis(null);
       }
     };
@@ -327,7 +379,6 @@ export function StudioWizard({
       return;
     }
 
-    // Prefer live browser Web Speech API (supports en-IN, hi-IN, gu-IN with zero server key!)
     const SpeechCtor = getSpeechRecognitionCtor();
     if (SpeechCtor) {
       try {
@@ -344,8 +395,7 @@ export function StudioWizard({
             if (res.isFinal) finalChunk += `${res[0].transcript} `;
             else interimChunk += res[0].transcript;
           }
-          const combined = `${baseText ? `${baseText} ` : ""}${finalChunk}${interimChunk}`.trim();
-          setTranscript(combined);
+          setTranscript(`${baseText ? `${baseText} ` : ""}${finalChunk}${interimChunk}`.trim());
         };
         rec.onerror = (ev) => {
           if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
@@ -368,7 +418,6 @@ export function StudioWizard({
       }
     }
 
-    // Fallback: record audio and transcribe via server Gemini endpoint
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
@@ -420,7 +469,6 @@ export function StudioWizard({
       return;
     }
 
-    // Honest local extraction fallback when GEMINI_API_KEY is not configured or offline
     if (offlineMode || !geminiConfigured) {
       const words = activeTranscript
         .toLowerCase()
@@ -436,14 +484,12 @@ export function StudioWizard({
           : `${SELLER_I18N.hi.categories[category]} (${shortSnippet.slice(0, 28)})`
       );
       setDescEn(activeTranscript);
-      setDescHi(inputLang === "hi" ? activeTranscript : activeTranscript);
+      setDescHi(activeTranscript);
       setTagsCsv(uniqueTags.join(", "));
       setMaterialsCsv(category);
       setBulletsEn([]);
       setBulletsHi([]);
-      setErrorMsg(
-        `${s.common.aiNotConfigured}: ${w.honestyNote}`
-      );
+      setErrorMsg(`${s.common.aiNotConfigured}: ${w.honestyNote}`);
       return;
     }
 
@@ -521,14 +567,8 @@ export function StudioWizard({
       return;
     }
 
-    const tags = tagsCsv
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean);
-    const materials = materialsCsv
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean);
+    const tags = tagsCsv.split(",").map((x) => x.trim()).filter(Boolean);
+    const materials = materialsCsv.split(",").map((x) => x.trim()).filter(Boolean);
 
     const payload: Partial<Product> = {
       artisanId: artisan.id,
@@ -603,7 +643,8 @@ export function StudioWizard({
 
   return (
     <div className="seller-modal fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="seller-modal-surface w-full sm:max-w-4xl max-h-[94vh] sm:rounded-[28px] rounded-t-[28px] flex flex-col overflow-hidden">
+      {/* Consistent fixed height across all 4 tabs */}
+      <div className="seller-modal-surface w-full sm:max-w-5xl h-[92vh] sm:h-[86vh] sm:max-h-[760px] sm:rounded-[28px] rounded-t-[28px] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b seller-divider flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
@@ -633,20 +674,19 @@ export function StudioWizard({
               key={tab.id}
               type="button"
               onClick={() => setStep(tab.id)}
-              className={`min-h-[40px] px-2 rounded-full text-[11px] sm:text-xs font-semibold truncate cursor-pointer transition-colors ${
-                step === tab.id
-                  ? "seller-nav-item-active"
-                  : step > tab.id
-                    ? "seller-badge-success justify-center"
-                    : "seller-btn-secondary"
-              }`}
+              className={`min-h-[40px] px-2 rounded-full text-[11px] sm:text-xs font-semibold truncate cursor-pointer transition-colors ${step === tab.id
+                ? "seller-nav-item-active"
+                : step > tab.id
+                  ? "seller-badge-success justify-center"
+                  : "seller-btn-secondary"
+                }`}
             >
               {tab.label}
             </button>
           ))}
         </div>
 
-        {/* Body */}
+        {/* Body (scrolls internally so outer modal height never changes between steps) */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           {errorMsg && (
             <div className="seller-alert-warn rounded-2xl p-3.5 text-xs flex items-start justify-between gap-3">
@@ -664,57 +704,130 @@ export function StudioWizard({
             </div>
           )}
 
-          {/* STEP 1: PHOTO STUDIO */}
+          {/* STEP 1: STRUCTURED PHOTO STUDIO (original seller theme + top-right Compare button) */}
           {step === 1 && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Left Preview Panel */}
               <div className="lg:col-span-7 space-y-4">
-                {cameraOpen ? (
-                  <div className="relative rounded-2xl overflow-hidden bg-black aspect-[4/3]">
-                    <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-[68%] h-[68%] border-2 border-dashed border-white/80 rounded-xl" />
+                <div className="seller-card-sub p-3.5 space-y-3">
+                  {/* Top Bar: Label + Status Badge + Top-Right Compare Button */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold seller-heading">Product Preview</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${enhancing
+                          ? "seller-badge-info"
+                          : enhancedImageUrl
+                            ? "bg-[#c6f03a] text-[#0c1a3d]"
+                            : "seller-badge-neutral"
+                          }`}
+                      >
+                        {enhancing ? s.studio.processing : enhancedImageUrl ? w.after : w.before}
+                      </span>
                     </div>
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 bg-black/70 text-white px-3 py-2 rounded-xl text-xs">
-                      <span>{w[telemetry.hintKey]}</span>
-                      <span className="font-mono tabular-nums">L {telemetry.brightness}</span>
-                    </div>
-                    <div className="absolute bottom-3 left-0 right-0 flex items-center justify-center gap-3">
+
+                    {!cameraOpen && (
                       <button
                         type="button"
-                        onClick={captureFromCamera}
-                        className="seller-btn-primary min-h-[46px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer"
+                        disabled={!enhancedImageUrl || enhancing}
+                        onClick={() => {
+                          setCompareMode((v) => !v);
+                          setSliderPos(50);
+                        }}
+                        className={`h-8 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${compareMode ? "seller-nav-item-active" : "seller-btn-secondary"
+                          }`}
                       >
-                        <Camera className="w-4 h-4" />
-                        {w.capturePhoto}
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>{compareMode ? "Hide Compare" : "Compare"}</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={stopCamera}
-                        className="seller-btn-secondary min-h-[46px] px-4 rounded-full text-sm cursor-pointer"
-                      >
-                        {s.common.cancel}
-                      </button>
-                    </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
-                    <div className="sm:col-span-4 relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-square sm:aspect-auto">
-                      <img src={rawImageUrl} alt={w.before} className="w-full h-full object-contain" />
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0c1a3d]/85 text-white">
+
+                  {cameraOpen ? (
+                    <div className="relative rounded-2xl overflow-hidden bg-black aspect-[4/3]">
+                      <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="w-[68%] h-[68%] border-2 border-dashed border-white/80 rounded-xl" />
+                      </div>
+                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 bg-black/70 text-white px-3 py-2 rounded-xl text-xs">
+                        <span>{w[telemetry.hintKey]}</span>
+                        <span className="font-mono tabular-nums">L {telemetry.brightness}</span>
+                      </div>
+                      <div className="absolute bottom-3 left-0 right-0 flex items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={captureFromCamera}
+                          className="seller-btn-primary min-h-[44px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4" />
+                          {w.capturePhoto}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={stopCamera}
+                          className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-sm cursor-pointer"
+                        >
+                          {s.common.cancel}
+                        </button>
+                      </div>
+                    </div>
+                  ) : compareMode && enhancedImageUrl ? (
+                    <div
+                      ref={compareRef}
+                      className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3] select-none"
+                      onMouseDown={() => {
+                        isDraggingSliderRef.current = true;
+                      }}
+                      onTouchStart={() => {
+                        isDraggingSliderRef.current = true;
+                      }}
+                    >
+                      <img
+                        src={enhancedImageUrl}
+                        alt={w.after}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                      <img
+                        src={rawImageUrl}
+                        alt={w.before}
+                        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                        style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 w-0.5 bg-[#0c1a3d] cursor-ew-resize"
+                        style={{ left: `${sliderPos}%` }}
+                      >
+                        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-8 rounded-full bg-[#c6f03a] border-2 border-[#0c1a3d] text-[#0c1a3d] grid place-items-center shadow-sm">
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                        </div>
+                      </div>
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#0c1a3d]/85 text-white">
                         {w.before}
                       </span>
-                    </div>
-                    <div className="sm:col-span-8 relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3]">
-                      {enhancedImageUrl && (
-                        <img src={enhancedImageUrl} alt={w.after} className="w-full h-full object-contain" />
-                      )}
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#c6f03a] text-[#0c1a3d]">
-                        {enhancing ? s.studio.processing : w.after}
+                      <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#c6f03a] text-[#0c1a3d]">
+                        {w.after}
                       </span>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3]">
+                      {(enhancedImageUrl || rawImageUrl) && (
+                        <img
+                          src={enhancedImageUrl || rawImageUrl}
+                          alt={enhancedImageUrl ? w.after : w.before}
+                          className={`w-full h-full object-contain transition-opacity ${enhancing ? "opacity-40" : "opacity-100"}`}
+                        />
+                      )}
+                      {enhancing && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/25 backdrop-blur-[2px] text-white">
+                          <Loader2 className="w-8 h-8 animate-spin text-[#c6f03a]" />
+                          <span className="text-xs font-bold">Enhancing with AI...</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
 
+                {/* Sample Gallery */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold seller-muted">{w.useSample}</p>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -725,12 +838,13 @@ export function StudioWizard({
                         onClick={() => {
                           setHandoffEnhanced(false);
                           setRawImageUrl(sample.url);
+                          setEnhancedImageUrl("");
                           setCategory(sample.category);
+                          setCompareMode(false);
                           setImageAnalysis(null);
                         }}
-                        className={`rounded-xl overflow-hidden border-2 cursor-pointer aspect-square ${
-                          rawImageUrl === sample.url ? "border-[#477fe8]" : "border-transparent"
-                        }`}
+                        className={`rounded-xl overflow-hidden border-2 cursor-pointer aspect-square ${rawImageUrl === sample.url ? "border-[#477fe8]" : "border-transparent"
+                          }`}
                         title={sample.label}
                       >
                         <img src={sample.url} alt={sample.label} className="w-full h-full object-cover" />
@@ -740,21 +854,96 @@ export function StudioWizard({
                 </div>
               </div>
 
-              <div className="lg:col-span-5 space-y-4">
+              {/* Right Controls Panel */}
+              <div className="lg:col-span-5 seller-card-sub p-4 space-y-4">
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={startCamera}
-                    className="seller-btn-ink min-h-[46px] px-3 rounded-full text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="seller-btn-ink min-h-[44px] px-3 rounded-full text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Camera className="w-4 h-4 shrink-0" />
                     <span className="truncate">{w.openCamera}</span>
                   </button>
-                  <label className="seller-btn-secondary min-h-[46px] px-3 rounded-full text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer">
+                  <label className="seller-btn-secondary min-h-[44px] px-3 rounded-full text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer">
                     <Upload className="w-4 h-4 shrink-0" />
                     <span className="truncate">{w.uploadPhoto}</span>
                     <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
                   </label>
+                </div>
+
+                {/* Prominent AI Image Enhancement Button */}
+                <button
+                  type="button"
+                  disabled={enhancing || !rawImageUrl}
+                  onClick={handleEnhanceWithAI}
+                  className="seller-btn-primary w-full min-h-[48px] px-4 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {enhancing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Enhancing with AI...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Enhance Image with AI</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold seller-muted">{s.studio.bgTitle}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: "white", label: w.backdropWhite },
+                        { id: "stone", label: w.backdropStone },
+                        { id: "linen", label: w.backdropLinen },
+                        { id: "ice", label: w.backdropIce },
+                      ] as const
+                    ).map((opt) => {
+                      const sw = BACKDROP_SWATCHES.find((b) => b.id === opt.id)?.swatch || "#FFFFFF";
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setHandoffEnhanced(false);
+                            setBackdrop(opt.id);
+                          }}
+                          className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer ${backdrop === opt.id ? "seller-nav-item-active" : "seller-btn-secondary"
+                            }`}
+                        >
+                          <span
+                            className="size-4 rounded-full border border-black/15 shrink-0"
+                            style={{ backgroundColor: sw }}
+                          />
+                          <span className="truncate">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold seller-muted">{s.studio.cropRatio}</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["1:1", "4:3", "4:5"] as AspectFormat[]).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => {
+                          setHandoffEnhanced(false);
+                          setFormat(fmt);
+                        }}
+                        className={`min-h-[40px] rounded-xl text-xs font-mono font-semibold cursor-pointer ${format === fmt ? "seller-nav-item-active" : "seller-btn-secondary"
+                          }`}
+                      >
+                        {fmt}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -768,9 +957,8 @@ export function StudioWizard({
                           setHandoffEnhanced(false);
                           setCategory(cat);
                         }}
-                        className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold text-left truncate cursor-pointer ${
-                          category === cat ? "seller-nav-item-active" : "seller-btn-secondary"
-                        }`}
+                        className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold text-left truncate cursor-pointer ${category === cat ? "seller-nav-item-active" : "seller-btn-secondary"
+                          }`}
                       >
                         {s.categories[cat]}
                       </button>
@@ -778,77 +966,22 @@ export function StudioWizard({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold seller-muted">{s.studio.bgTitle}</p>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: "white", label: w.backdropWhite },
-                        { id: "stone", label: w.backdropStone },
-                        { id: "linen", label: w.backdropLinen },
-                        { id: "ice", label: w.backdropIce },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setHandoffEnhanced(false);
-                          setBackdrop(opt.id);
-                        }}
-                        className={`min-h-[38px] px-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                          backdrop === opt.id ? "seller-nav-item-active" : "seller-btn-secondary"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold seller-muted">{s.studio.cropRatio}</p>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(["1:1", "4:3", "4:5"] as AspectFormat[]).map((fmt) => (
-                      <button
-                        key={fmt}
-                        type="button"
-                        onClick={() => {
-                          setHandoffEnhanced(false);
-                          setFormat(fmt);
-                        }}
-                        className={`min-h-[38px] rounded-xl text-xs font-mono font-semibold cursor-pointer ${
-                          format === fmt ? "seller-nav-item-active" : "seller-btn-secondary"
-                        }`}
-                      >
-                        {fmt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex gap-2 pt-2 border-t seller-divider">
+                {enhancedImageUrl && (
                   <button
                     type="button"
-                    onClick={handleAnalyzePhoto}
-                    disabled={analyzingImage}
-                    className="seller-btn-secondary flex-1 min-h-[42px] px-3 rounded-full text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => {
+                      setEnhancedImageUrl("");
+                      setCompareMode(false);
+                    }}
+                    className="seller-btn-secondary w-full min-h-[38px] rounded-full text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    {analyzingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>{w.analyzePhoto}</span>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Revert to Original</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => enhancedImageUrl && exportResizedDownload(enhancedImageUrl, 1080, format, "kalasetu-studio")}
-                    className="seller-btn-secondary min-h-[42px] px-3.5 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>1080px</span>
-                  </button>
-                </div>
+                )}
 
                 {imageAnalysis && (
-                  <div className="seller-card-sub p-3.5 space-y-2 text-xs">
+                  <div className="seller-alert-info rounded-2xl p-3 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="seller-badge seller-badge-info capitalize">
                         {imageAnalysis.qualityScoreLabel.replace("_", " ")}
@@ -862,7 +995,7 @@ export function StudioWizard({
             </div>
           )}
 
-          {/* STEP 2: MULTILINGUAL VOICE CATALOGUER */}
+          {/* STEP 2: MULTILINGUAL VOICE CATALOGUER (unchanged original design) */}
           {step === 2 && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
@@ -875,9 +1008,8 @@ export function StudioWizard({
                           key={l.code}
                           type="button"
                           onClick={() => setInputLang(l.code)}
-                          className={`min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer ${
-                            inputLang === l.code ? "seller-nav-item-active" : "seller-btn-secondary"
-                          }`}
+                          className={`min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer ${inputLang === l.code ? "seller-nav-item-active" : "seller-btn-secondary"
+                            }`}
                         >
                           {l.nativeLabel}
                         </button>
@@ -885,18 +1017,14 @@ export function StudioWizard({
                     </div>
                   </div>
 
-                  {/* Large circular accessible microphone button */}
                   <div className="flex flex-col items-center gap-3 py-2">
                     <button
                       type="button"
                       onClick={toggleRecording}
                       disabled={transcribing}
                       aria-label={transcribing ? w.transcribing : recording ? w.recordStop : w.recordStart}
-                      className={`w-24 h-24 rounded-full font-bold flex items-center justify-center transition-all cursor-pointer shadow-lg ${
-                        recording
-                          ? "bg-red-600 text-white seller-pulse-ring"
-                          : "seller-btn-primary"
-                      }`}
+                      className={`w-24 h-24 rounded-full font-bold flex items-center justify-center transition-all cursor-pointer shadow-lg ${recording ? "bg-red-600 text-white seller-pulse-ring" : "seller-btn-primary"
+                        }`}
                     >
                       {transcribing ? (
                         <Loader2 className="w-8 h-8 animate-spin" />
@@ -968,75 +1096,40 @@ export function StudioWizard({
                 </div>
               </div>
 
-              {/* Generated / Editable fields */}
               <div className="pt-4 border-t seller-divider space-y-4">
                 <p className="text-xs font-semibold seller-muted">{w.editBeforeSave}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.titleEnLabel}</span>
-                    <input
-                      value={titleEn}
-                      onChange={(e) => setTitleEn(e.target.value)}
-                      className="seller-input w-full min-h-[42px] px-3 text-sm"
-                    />
+                    <input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className="seller-input w-full min-h-[42px] px-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.titleHiLabel}</span>
-                    <input
-                      value={titleHi}
-                      onChange={(e) => setTitleHi(e.target.value)}
-                      className="seller-input w-full min-h-[42px] px-3 text-sm"
-                    />
+                    <input value={titleHi} onChange={(e) => setTitleHi(e.target.value)} className="seller-input w-full min-h-[42px] px-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.descEnLabel}</span>
-                    <textarea
-                      rows={3}
-                      value={descEn}
-                      onChange={(e) => setDescEn(e.target.value)}
-                      className="seller-textarea w-full p-3 text-sm"
-                    />
+                    <textarea rows={3} value={descEn} onChange={(e) => setDescEn(e.target.value)} className="seller-textarea w-full p-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.descHiLabel}</span>
-                    <textarea
-                      rows={3}
-                      value={descHi}
-                      onChange={(e) => setDescHi(e.target.value)}
-                      className="seller-textarea w-full p-3 text-sm"
-                    />
+                    <textarea rows={3} value={descHi} onChange={(e) => setDescHi(e.target.value)} className="seller-textarea w-full p-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.materialsLabel}</span>
-                    <input
-                      value={materialsCsv}
-                      onChange={(e) => setMaterialsCsv(e.target.value)}
-                      className="seller-input w-full min-h-[42px] px-3 text-sm"
-                    />
+                    <input value={materialsCsv} onChange={(e) => setMaterialsCsv(e.target.value)} className="seller-input w-full min-h-[42px] px-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.tagsLabel}</span>
-                    <input
-                      value={tagsCsv}
-                      onChange={(e) => setTagsCsv(e.target.value)}
-                      className="seller-input w-full min-h-[42px] px-3 text-sm"
-                    />
+                    <input value={tagsCsv} onChange={(e) => setTagsCsv(e.target.value)} className="seller-input w-full min-h-[42px] px-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.dimensionsLabel}</span>
-                    <input
-                      value={dimensions}
-                      onChange={(e) => setDimensions(e.target.value)}
-                      className="seller-input w-full min-h-[42px] px-3 text-sm"
-                    />
+                    <input value={dimensions} onChange={(e) => setDimensions(e.target.value)} className="seller-input w-full min-h-[42px] px-3 text-sm" />
                   </label>
                   <label className="space-y-1">
                     <span className="text-xs font-semibold seller-muted">{w.techniqueLabel}</span>
-                    <input
-                      value={technique}
-                      onChange={(e) => setTechnique(e.target.value)}
-                      className="seller-input w-full min-h-[42px] px-3 text-sm"
-                    />
+                    <input value={technique} onChange={(e) => setTechnique(e.target.value)} className="seller-input w-full min-h-[42px] px-3 text-sm" />
                   </label>
                 </div>
                 <div className="flex flex-wrap gap-3 text-xs seller-muted">
@@ -1048,7 +1141,7 @@ export function StudioWizard({
             </div>
           )}
 
-          {/* STEP 3: FAIR PRICING */}
+          {/* STEP 3: FAIR PRICING (unchanged original design) */}
           {step === 3 && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-6 space-y-4">
@@ -1120,7 +1213,7 @@ export function StudioWizard({
             </div>
           )}
 
-          {/* STEP 4: REVIEW & SAVE */}
+          {/* STEP 4: REVIEW & SAVE (unchanged original design) */}
           {step === 4 && (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
               <div className="md:col-span-5">
