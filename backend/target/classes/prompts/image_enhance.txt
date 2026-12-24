@@ -1,0 +1,6 @@
+Remove the cluttered background and place the product cleanly on a studio {{backdrop}} backdrop.
+Correct exposure and white balance softly.
+Keep the product's exact shape, texture, pattern, embroidery, weave, color, and proportions EXACTLY unchanged.
+Do NOT add, remove, or redesign any part of the product.
+Do NOT add any text, labels, props, or watermark.
+Center the product with clean studio margins in a {{aspectRatio}} composition.
