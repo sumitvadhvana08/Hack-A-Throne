@@ -1,5 +1,6 @@
 package com.kalasetu.api.controller;
 
+import com.kalasetu.api.config.AiProperties;
 import com.kalasetu.api.entity.Artisan;
 import com.kalasetu.api.entity.BuyerProfile;
 import com.kalasetu.api.entity.User;
@@ -37,10 +38,15 @@ public class BootstrapController {
     private final ArtisanNotificationRepository notificationRepository;
     private final UserRepository userRepository;
     private final MarketplaceDtoMapper mapper;
+    private final AiProperties aiProperties;
 
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> health() {
-        return ResponseEntity.ok(Map.of("ok", true, "service", "kalasetu-spring-api"));
+        return ResponseEntity.ok(Map.of(
+                "ok", true,
+                "service", "kalasetu-spring-api",
+                "geminiConfigured", aiProperties.isConfigured()
+        ));
     }
 
     @GetMapping("/bootstrap")
@@ -104,7 +110,7 @@ public class BootstrapController {
         payload.put("savedProductIds", savedProductIds);
         payload.put("savedArtisanIds", savedArtisanIds);
         payload.put("notifications", notifications);
-        payload.put("geminiConfigured", false);
+        payload.put("geminiConfigured", aiProperties.isConfigured());
         payload.put("datasetNotice", "Powered by KalaSetu Spring Boot + MySQL 8 backend.");
         return ResponseEntity.ok(payload);
     }

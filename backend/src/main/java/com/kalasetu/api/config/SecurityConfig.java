@@ -78,8 +78,10 @@ public class SecurityConfig {
                                 "/oauth2/**",
                                 "/login/oauth2/**"
                         ).permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/products/**", "/api/artisans/**", "/api/categories").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/products/**", "/api/artisans/**", "/api/categories", "/uploads/**").permitAll()
                         .requestMatchers("/api/buyer/**").hasRole("BUYER")
+                        .requestMatchers("/api/ai/health").hasAnyRole("SELLER", "ADMIN")
+                        .requestMatchers("/api/ai/transcribe", "/api/ai/catalog", "/api/ai/pricing", "/api/ai/analyze-image", "/api/ai/enhance-image").hasAnyRole("SELLER", "ADMIN")
                         .requestMatchers("/api/inquiries/**", "/api/orders/**", "/api/messages/**").hasAnyRole("BUYER", "SELLER", "ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/auth/me", "/api/auth/role").authenticated()

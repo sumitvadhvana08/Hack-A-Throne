@@ -1,5 +1,12 @@
 package com.kalasetu.api.controller;
 
+import com.kalasetu.api.dto.ai.CatalogRequest;
+import com.kalasetu.api.dto.ai.CatalogResult;
+import com.kalasetu.api.dto.ai.ImageAnalysisResult;
+import com.kalasetu.api.dto.ai.ImageEnhanceResult;
+import com.kalasetu.api.dto.ai.PricingRequest;
+import com.kalasetu.api.dto.ai.PricingResult;
+import com.kalasetu.api.dto.ai.TranscribeResult;
 import com.kalasetu.api.entity.AIJob;
 import com.kalasetu.api.entity.User;
 import com.kalasetu.api.exception.BadRequestException;
@@ -9,7 +16,16 @@ import com.kalasetu.api.repository.UserRepository;
 import com.kalasetu.api.security.UserPrincipal;
 import com.kalasetu.api.service.BuyerAiService;
 import com.kalasetu.api.service.PricingService;
+import com.kalasetu.api.service.ai.AiJobLogger;
+import com.kalasetu.api.service.ai.AiRateLimiter;
+import com.kalasetu.api.service.ai.AiResponseCache;
+import com.kalasetu.api.service.ai.AiTextService;
+import com.kalasetu.api.service.ai.FileValidationService;
+import com.kalasetu.api.service.ai.ImageEnhancementService;
+import com.kalasetu.api.service.ai.PricingAiService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +33,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +62,13 @@ public class AiController {
     private final PricingService pricingService;
     private final BuyerAiService buyerAiService;
     private final UserRepository userRepository;
+    private final AiTextService aiTextService;
+    private final PricingAiService pricingAiService;
+    private final ImageEnhancementService imageEnhancementService;
+    private final AiRateLimiter aiRateLimiter;
+    private final AiResponseCache aiResponseCache;
+    private final AiJobLogger aiJobLogger;
+    private final FileValidationService fileValidationService;
 
     @GetMapping("/jobs/{id}")
     public ResponseEntity<Map<String, Object>> getJob(@PathVariable String id) {
@@ -53,9 +78,34 @@ public class AiController {
     }
 
     @PostMapping("/ai/pricing")
-    public ResponseEntity<Map<String, Object>> pricing(@RequestBody Map<String, Object> body) {
-        String jobId = completeJob("pricing");
-        return ResponseEntity.ok(Map.of("jobId", jobId, "pricing", pricingService.calculateFairPrice(body)));
+    public ResponseEntity<Map<String, Object>> pricing(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody PricingRequest request
+    ) {
+        Long userId = principal != null ? principal.getId() : null;
+        aiRateLimiter.checkAndConsume(userId, "pricing");
+        long start = System.currentTimeMillis();
+
+        String cacheKey = aiResponseCache.keyOf("pricing", request.category() + "|" + request.titleEn()
+                + "|" + request.rawMaterialCost() + "|" + request.laborHours() + "|" + request.hourlyLaborRate()
+                + "|" + request.packagingCost() + "|" + request.transportCost() + "|" + request.desiredMarginPct());
+        PricingResult result = aiResponseCache.get(cacheKey, PricingResult.class)
+                .orElseGet(() -> {
+                    PricingResult computed = pricingAiService.suggestPrice(request);
+                    aiResponseCache.put(cacheKey, computed);
+                    return computed;
+                });
+        long duration = System.currentTimeMillis() - start;
+
+        String jobId = "gemini+benchmarks".equals(result.dataOrigin())
+                ? aiJobLogger.logSuccess(userId, "pricing", duration)
+                : aiJobLogger.logFallback(userId, "pricing", duration, result.dataOrigin());
+
+        return ResponseEntity.ok(Map.of(
+                "jobId", jobId,
+                "dataOrigin", result.dataOrigin(),
+                "pricing", result
+        ));
     }
 
     @PostMapping("/ai/buyer-search")
@@ -75,57 +125,129 @@ public class AiController {
         ));
     }
 
-    @PostMapping("/ai/analyze-image")
-    public ResponseEntity<Map<String, Object>> analyzeImage(@RequestBody Map<String, Object> body) {
-        String jobId = completeJob("image_analysis");
-        String category = String.valueOf(body.getOrDefault("categoryHint", "pottery"));
+    @PostMapping(value = "/ai/analyze-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String, Object>> analyzeImage(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("image") MultipartFile image,
+            @RequestParam(value = "categoryHint", defaultValue = "pottery") String categoryHint,
+            @RequestParam(value = "language", defaultValue = "en") String language
+    ) {
+        Long userId = principal != null ? principal.getId() : null;
+        aiRateLimiter.checkAndConsume(userId, "analyze_image");
+        long start = System.currentTimeMillis();
+
+        FileValidationService.ValidatedImage validated = fileValidationService.validateAndSanitizeImage(image);
+        ImageAnalysisResult analysis = imageEnhancementService.analyzeImage(
+                validated.bytes(), validated.mimeType(), categoryHint, language
+        );
+        long duration = System.currentTimeMillis() - start;
+
+        String jobId = "gemini".equals(analysis.dataOrigin())
+                ? aiJobLogger.logSuccess(userId, "image_analysis", duration)
+                : aiJobLogger.logFallback(userId, "image_analysis", duration, analysis.dataOrigin());
+
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
-                "analysis", Map.of(
-                        "qualityScoreLabel", "good",
-                        "detectedCraft", category,
-                        "lightingFeedback", "Lighting looks balanced for catalog listing.",
-                        "framingFeedback", "Product is well-centered.",
-                        "backgroundFeedback", "Clean studio backdrop recommended.",
-                        "recommendedBackdrop", "white",
-                        "spokenTip", "Hold the camera steady and keep bright daylight behind you.",
-                        "materialNotes", "Configure GEMINI_API_KEY in Spring Boot for live multimodal analysis."
-                )
+                "dataOrigin", analysis.dataOrigin(),
+                "analysis", analysis
         ));
     }
 
-    @PostMapping("/ai/transcribe")
-    public ResponseEntity<Map<String, Object>> transcribe(@RequestBody Map<String, Object> body) {
-        String jobId = completeJob("transcribe");
+    @PostMapping(value = "/ai/enhance-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String, Object>> enhanceImage(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("image") MultipartFile image,
+            @RequestParam(value = "backdrop", defaultValue = "white") String backdrop,
+            @RequestParam(value = "aspectRatio", defaultValue = "1:1") String aspectRatio,
+            @RequestParam(value = "outputSize", defaultValue = "1024") int outputSize
+    ) {
+        Long userId = principal != null ? principal.getId() : null;
+        aiRateLimiter.checkAndConsume(userId, "enhance_image");
+        long start = System.currentTimeMillis();
+
+        FileValidationService.ValidatedImage validated = fileValidationService.validateAndSanitizeImage(image);
+        ImageEnhanceResult enhanced = imageEnhancementService.enhanceImage(
+                userId, validated.bytes(), validated.mimeType(), backdrop, aspectRatio, outputSize
+        );
+        long duration = System.currentTimeMillis() - start;
+
+        // Note: logs as 'image_analysis' to remain compatible with the existing SQL ENUM on ai_jobs.type
+        String jobId = "gemini_image".equals(enhanced.method())
+                ? aiJobLogger.logSuccess(userId, "image_analysis", duration)
+                : aiJobLogger.logFallback(userId, "image_analysis", duration, enhanced.method());
+
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
-                "transcript", "",
-                "detectedLanguage", body.getOrDefault("languageHint", "hi")
+                "enhancedImageUrl", enhanced.enhancedImageUrl(),
+                "originalImageUrl", enhanced.originalImageUrl(),
+                "method", enhanced.method(),
+                "backgroundRemoved", enhanced.backgroundRemoved(),
+                "colorAccuracyOk", enhanced.colorAccuracyOk(),
+                "width", enhanced.width(),
+                "height", enhanced.height(),
+                "notes", enhanced.notes()
         ));
+    }
+
+    @PostMapping(value = "/ai/transcribe", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String, Object>> transcribe(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("audio") MultipartFile audio,
+            @RequestParam(value = "sourceLanguage", defaultValue = "hi") String sourceLanguage
+    ) {
+        Long userId = principal != null ? principal.getId() : null;
+        aiRateLimiter.checkAndConsume(userId, "transcribe");
+        long start = System.currentTimeMillis();
+
+        FileValidationService.ValidatedAudio validated = fileValidationService.validateAudio(audio);
+        TranscribeResult result = aiTextService.transcribe(validated.bytes(), validated.mimeType(), sourceLanguage);
+        long duration = System.currentTimeMillis() - start;
+
+        String jobId = "fallback_simulated".equals(result.dataOrigin())
+                ? aiJobLogger.logFallback(userId, "transcribe", duration, "transcribe_fallback")
+                : aiJobLogger.logSuccess(userId, "transcribe", duration);
+
+        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.put("jobId", jobId);
+        response.put("transcript", result.transcript());
+        response.put("detectedLanguage", result.detectedLanguage());
+        if (result.confidence() != null) {
+            response.put("confidence", result.confidence());
+        }
+        response.put("dataOrigin", result.dataOrigin());
+        if (result.message() != null) {
+            response.put("message", result.message());
+        }
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/ai/catalog")
-    public ResponseEntity<Map<String, Object>> catalog(@RequestBody Map<String, Object> body) {
-        String jobId = completeJob("catalog");
-        String transcript = String.valueOf(body.getOrDefault("transcript", "Handcrafted Indian Artisan Item"));
-        String shortTitle = transcript.length() > 60 ? transcript.substring(0, 60) : transcript;
-        Map<String, Object> catalog = new java.util.LinkedHashMap<>();
-        catalog.put("detectedLanguage", body.getOrDefault("sourceLanguage", "en"));
-        catalog.put("titleEn", shortTitle);
-        catalog.put("titleHi", shortTitle);
-        catalog.put("descriptionEn", transcript);
-        catalog.put("descriptionHi", transcript);
-        catalog.put("bulletsEn", List.of("Handmade by verified Indian artisan", "Authentic cluster craft"));
-        catalog.put("bulletsHi", List.of("सत्यापित भारतीय कारीगर द्वारा हस्तनिर्मित"));
-        catalog.put("tags", List.of("handmade", "indian-craft"));
-        catalog.put("category", "textile");
-        catalog.put("materials", List.of("Natural fiber"));
-        catalog.put("hsnCode", "5007");
-        catalog.put("gemCategory", "Handicrafts & Artisanal Goods");
-        catalog.put("artisanConfirmText", "Please review the generated catalog details before publishing.");
+    public ResponseEntity<Map<String, Object>> catalog(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody CatalogRequest request
+    ) {
+        Long userId = principal != null ? principal.getId() : null;
+        aiRateLimiter.checkAndConsume(userId, "catalog");
+        long start = System.currentTimeMillis();
+
+        String cacheKey = aiResponseCache.keyOf("catalog", request.category() + "|" + request.sourceLanguage()
+                + "|" + request.transcript() + "|" + request.extraNotes());
+        CatalogResult result = aiResponseCache.get(cacheKey, CatalogResult.class)
+                .orElseGet(() -> {
+                    CatalogResult generated = aiTextService.generateCatalog(request);
+                    aiResponseCache.put(cacheKey, generated);
+                    return generated;
+                });
+        long duration = System.currentTimeMillis() - start;
+
+        String jobId = "fallback_simulated".equals(result.dataOrigin())
+                ? aiJobLogger.logFallback(userId, "catalog", duration, "catalog_fallback")
+                : aiJobLogger.logSuccess(userId, "catalog", duration);
+
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
-                "catalog", catalog
+                "dataOrigin", result.dataOrigin(),
+                "catalog", result
         ));
     }
 

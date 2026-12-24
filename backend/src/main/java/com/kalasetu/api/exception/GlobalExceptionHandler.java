@@ -59,6 +59,21 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage(), null, null);
     }
 
+    @ExceptionHandler(AiFallbackException.class)
+    public ResponseEntity<ErrorResponse> handleAiFallback(AiFallbackException ex) {
+        log.warn("AI fallback triggered code={}: {}", ex.getCode(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse(
+                        Instant.now(),
+                        HttpStatus.SERVICE_UNAVAILABLE.value(),
+                        HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),
+                        ex.getMessage(),
+                        ex.getCode(),
+                        null,
+                        null
+                ));
+    }
+
     @ExceptionHandler(OtpRateLimitException.class)
     public ResponseEntity<ErrorResponse> handleRateLimit(OtpRateLimitException ex) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
