@@ -1,6 +1,7 @@
 package com.kalasetu.api.entity;
 
 import com.kalasetu.api.enums.OtpPurpose;
+import com.kalasetu.api.enums.UserRole;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -51,6 +52,14 @@ public class EmailOtp {
     @Enumerated(EnumType.STRING)
     @Column(name = "purpose", length = 32)
     private OtpPurpose purpose;
+
+    /**
+     * Role bound to this OTP at issue time (used by REGISTER_VERIFY / ADD_ROLE)
+     * so clients cannot tamper with the role during verification.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pending_role", length = 20)
+    private UserRole pendingRole;
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;

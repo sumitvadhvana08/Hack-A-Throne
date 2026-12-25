@@ -76,8 +76,9 @@ async function requestMultipart<T>(
         (data as { message?: string; error?: string }).message ||
           (data as { error?: string }).error ||
           `Request failed (${res.status})`
-      ) as Error & { status?: number; fieldErrors?: Record<string, string> };
+      ) as Error & { status?: number; code?: string; fieldErrors?: Record<string, string> };
       err.status = res.status;
+      err.code = (data as { code?: string }).code;
       err.fieldErrors = (data as { fieldErrors?: Record<string, string> }).fieldErrors;
       throw err;
     }
@@ -122,8 +123,9 @@ async function requestJson<T>(
       (data as { message?: string; error?: string }).message ||
         (data as { error?: string }).error ||
         `Request failed (${res.status})`
-    ) as Error & { status?: number; fieldErrors?: Record<string, string> };
+    ) as Error & { status?: number; code?: string; fieldErrors?: Record<string, string> };
     err.status = res.status;
+    err.code = (data as { code?: string }).code;
     err.fieldErrors = (data as { fieldErrors?: Record<string, string> }).fieldErrors;
     throw err;
   }

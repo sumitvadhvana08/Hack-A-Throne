@@ -37,6 +37,11 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listProducts(String category, Long artisanId, boolean publishedOnly) {
+        return listProducts(category, artisanId, publishedOnly, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listProducts(String category, Long artisanId, boolean publishedOnly, Long viewerUserId) {
         List<Product> products;
         if (artisanId != null) {
             products = productRepository.findByArtisanIdOrderByCreatedAtDesc(artisanId);
@@ -50,7 +55,7 @@ public class ProductService {
                     ? productRepository.findByPublishedTrueOrderByCreatedAtDesc()
                     : productRepository.findAllByOrderByCreatedAtDesc();
         }
-        return products.stream().map(mapper::toProductDto).toList();
+        return products.stream().map(p -> mapper.toProductDto(p, viewerUserId)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -64,6 +69,22 @@ public class ProductService {
             String sort,
             int page,
             int size
+    ) {
+        return searchPublicProducts(category, artisanId, search, minPrice, maxPrice, maxMoq, sort, page, size, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> searchPublicProducts(
+            String category,
+            Long artisanId,
+            String search,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Integer maxMoq,
+            String sort,
+            int page,
+            int size,
+            Long excludeOwnerUserId
     ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 50);
@@ -93,6 +114,12 @@ public class ProductService {
             if (artisanId != null) {
                 predicates.add(cb.equal(root.get("artisan").get("id"), artisanId));
             }
+            if (excludeOwnerUserId != null) {
+                predicates.add(cb.or(
+                        cb.isNull(root.get("artisan").get("user")),
+                        cb.notEqual(root.get("artisan").get("user").get("id"), excludeOwnerUserId)
+                ));
+            }
             if (minPrice != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("price"), minPrice));
             }
@@ -117,7 +144,7 @@ public class ProductService {
 
         Page<Product> result = productRepository.findAll(spec, pageable);
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("products", result.getContent().stream().map(mapper::toProductDto).toList());
+        response.put("products", result.getContent().stream().map(p -> mapper.toProductDto(p, excludeOwnerUserId)).toList());
         response.put("page", result.getNumber());
         response.put("size", result.getSize());
         response.put("totalElements", result.getTotalElements());
@@ -137,6 +164,11 @@ public class ProductService {
 
     @Transactional
     public Map<String, Object> getProductWithArtisan(Long id) {
+        return getProductWithArtisan(id, null);
+    }
+
+    @Transactional
+    public Map<String, Object> getProductWithArtisan(Long id, Long viewerUserId) {
         int updated = productRepository.incrementViews(id);
         if (updated == 0) {
             throw new ResourceNotFoundException("Product not found.");
@@ -144,7 +176,7 @@ public class ProductService {
         Product p = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
         return Map.of(
-                "product", mapper.toProductDto(p),
+                "product", mapper.toProductDto(p, viewerUserId),
                 "artisan", mapper.toArtisanDto(p.getArtisan())
         );
     }

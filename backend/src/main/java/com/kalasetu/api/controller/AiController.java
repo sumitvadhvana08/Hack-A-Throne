@@ -119,9 +119,10 @@ public class AiController {
             throw new BadRequestException("Search query must be at most 300 characters.");
         }
         String jobId = completeJob("search", principal);
+        Long excludeOwnerId = (principal != null && "BUYER".equals(principal.getRole())) ? principal.getId() : null;
         return ResponseEntity.ok(Map.of(
                 "jobId", jobId,
-                "result", buyerAiService.buyerSearch(q)
+                "result", buyerAiService.buyerSearch(q, excludeOwnerId)
         ));
     }
 

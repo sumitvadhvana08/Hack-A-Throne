@@ -35,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { LANGUAGES } from "../../i18n/translations.ts";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { api } from "../../lib/api.ts";
 import type { QueuedListing } from "../../lib/offlineQueue.ts";
 import type {
@@ -129,6 +130,7 @@ export function SellerApp(props: SellerAppProps) {
     onArtisanUpdated,
   } = props;
 
+  const auth = useAuth();
   const s = SELLER_I18N[language];
 
   // Strictly scope all business data to ONLY the currently authenticated artisan
@@ -1002,17 +1004,17 @@ export function SellerApp(props: SellerAppProps) {
               })}
             </nav>
 
-            <div className="pt-4 mt-4 border-t border-pb-border">
-              <button
-                type="button"
-                onClick={() => {
-                  setSidebarOpen(false);
-                  onNavigate("/buyer/dashboard");
-                }}
-                className="w-full h-10 px-4 rounded-full border border-pb-border bg-pb-mist/60 hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer transition-colors"
-              >
-                {s.switchToBuyer}
-              </button>
+            <div className="pt-4 mt-4 border-t border-pb-border space-y-2">
+              <div className="px-2">
+                <span className="inline-block rounded-full bg-pb-zest/40 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-pb-ink">
+                  Seller
+                </span>
+              </div>
+              {auth.availableRoles.includes("BUYER") && (
+                <p className="rounded-xl border border-pb-border bg-pb-mist/60 px-3 py-2 text-[11px] leading-snug text-pb-ink-muted">
+                  You also have a Buyer account. Log out and sign in as Buyer to use it.
+                </p>
+              )}
             </div>
           </div>
         </aside>
@@ -1075,14 +1077,17 @@ export function SellerApp(props: SellerAppProps) {
             })}
           </nav>
 
-          <div className="pt-4 mt-4 border-t border-pb-border">
-            <button
-              type="button"
-              onClick={() => onNavigate("/buyer/dashboard")}
-              className="w-full h-10 px-4 rounded-full border border-pb-border bg-pb-mist/60 hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer transition-colors"
-            >
-              {s.switchToBuyer}
-            </button>
+          <div className="pt-4 mt-4 border-t border-pb-border space-y-2">
+            <div className="px-2">
+              <span className="inline-block rounded-full bg-pb-zest/40 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-pb-ink">
+                Seller
+              </span>
+            </div>
+            {auth.availableRoles.includes("BUYER") && (
+              <p className="rounded-xl border border-pb-border bg-pb-mist/60 px-3 py-2 text-[11px] leading-snug text-pb-ink-muted">
+                You also have a Buyer account. Log out and sign in as Buyer to use it.
+              </p>
+            )}
           </div>
         </aside>
 

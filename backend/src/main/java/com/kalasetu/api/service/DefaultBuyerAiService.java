@@ -28,10 +28,17 @@ public class DefaultBuyerAiService implements BuyerAiService {
     private static final Pattern MOQ_PATTERN = Pattern.compile("(?:moq|qty|quantity|min)\\s*(?:under|<=?)?\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
 
     private final ProductRepository productRepository;
+    private final SelfDealingPolicy selfDealingPolicy;
 
     @Override
     @Transactional(readOnly = true)
     public Map<String, Object> buyerSearch(String rawQuery) {
+        return buyerSearch(rawQuery, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> buyerSearch(String rawQuery, Long excludeOwnerUserId) {
         String q = rawQuery == null ? "" : rawQuery.trim();
         String lower = q.toLowerCase();
 
@@ -46,6 +53,7 @@ public class DefaultBuyerAiService implements BuyerAiService {
         List<String> matchedIds = new ArrayList<>();
         for (Product p : productRepository.findByPublishedTrueOrderByCreatedAtDesc()) {
             if (!p.isModerated()) continue;
+            if (excludeOwnerUserId != null && selfDealingPolicy.isOwnProduct(excludeOwnerUserId, p)) continue;
             if (!"all".equals(suggestedCategory) && !p.getCategory().name().equals(suggestedCategory)) continue;
             if (suggestedMaxPrice != null && p.getPrice().compareTo(BigDecimal.valueOf(suggestedMaxPrice)) > 0) continue;
             if (suggestedMaxMoq != null && p.getMoq() > suggestedMaxMoq) continue;

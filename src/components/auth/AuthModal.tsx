@@ -70,6 +70,13 @@ export function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
+  const [addRoleInfo, setAddRoleInfo] = useState<{
+    maskedEmail: string;
+    existingRole: "Seller" | "Buyer";
+    newRole: "Seller" | "Buyer";
+  } | null>(null);
+  const [roleNotAdded, setRoleNotAdded] = useState<"seller" | "buyer" | null>(null);
+  const [conflictExists, setConflictExists] = useState(false);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -82,6 +89,9 @@ export function AuthModal({
     setShowPassword(false);
     setOtpStep(false);
     setOtpCode("");
+    setAddRoleInfo(null);
+    setRoleNotAdded(null);
+    setConflictExists(false);
     setNoticeMsg(null);
     setErrMsg(null);
     setLoading(false);
@@ -116,6 +126,8 @@ export function AuthModal({
 
   function handleRoleChange(role: "seller" | "buyer") {
     setAccountRole(role);
+    setRoleNotAdded(null);
+    setConflictExists(false);
     setErrMsg(null);
   }
 
@@ -123,6 +135,9 @@ export function AuthModal({
     setMode(nextMode);
     setOtpStep(false);
     setOtpCode("");
+    setAddRoleInfo(null);
+    setRoleNotAdded(null);
+    setConflictExists(false);
     setNoticeMsg(null);
     setErrMsg(null);
   }
@@ -131,6 +146,8 @@ export function AuthModal({
     e.preventDefault();
     setErrMsg(null);
     setNoticeMsg(null);
+    setRoleNotAdded(null);
+    setConflictExists(false);
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -147,6 +164,7 @@ export function AuthModal({
       const res = await authApi.login({
         email: normalizedEmail,
         password,
+        role: activeMeta.apiRole,
       });
 
       if (res.requiresOtp) {
@@ -160,18 +178,22 @@ export function AuthModal({
 
       if (res.accessToken && res.user) {
         login(res.accessToken, res.user);
-        if (res.user.role === "BUYER") {
+        const active = res.user.activeRole ?? res.user.role;
+        if (active === "BUYER") {
           onAuthenticated("buyer", "/buyer/dashboard");
-        } else if (res.user.role === "ADMIN") {
+        } else if (active === "ADMIN") {
           onAuthenticated("admin", "/admin");
         } else {
           onAuthenticated("seller", "/seller/dashboard");
         }
       }
     } catch (err) {
-      const typed = err as Error & { retryAfterSeconds?: number };
+      const typed = err as Error & { status?: number; code?: string; retryAfterSeconds?: number };
       if (typed.retryAfterSeconds) {
         setCooldown(typed.retryAfterSeconds);
+      }
+      if (typed.code === "ROLE_NOT_ADDED") {
+        setRoleNotAdded(accountRole);
       }
       setErrMsg(typed.message || "Invalid email or password.");
     } finally {
@@ -183,6 +205,8 @@ export function AuthModal({
     e.preventDefault();
     setErrMsg(null);
     setNoticeMsg(null);
+    setRoleNotAdded(null);
+    setConflictExists(false);
 
     const normalizedEmail = email.trim().toLowerCase();
     if (!fullName.trim() || fullName.trim().length < 2) {
@@ -208,13 +232,30 @@ export function AuthModal({
       });
       setOtpStep(true);
       setCooldown(res.cooldownSeconds || 60);
-      setNoticeMsg(
-        res.message || "A 6-digit verification code has been sent to your email."
-      );
+      if (res.status === "ADD_ROLE_OTP_SENT") {
+        const newRoleLabel = accountRole === "buyer" ? "Buyer" : "Seller";
+        const existingRoleLabel = accountRole === "buyer" ? "Seller" : "Buyer";
+        setAddRoleInfo({
+          maskedEmail: res.email,
+          existingRole: existingRoleLabel,
+          newRole: newRoleLabel,
+        });
+        setNoticeMsg(
+          `This email already has a ${existingRoleLabel} account. Enter the code we sent to ${res.email} to add a ${newRoleLabel} account.`
+        );
+      } else {
+        setAddRoleInfo(null);
+        setNoticeMsg(
+          res.message || "A 6-digit verification code has been sent to your email."
+        );
+      }
     } catch (err) {
-      const typed = err as Error & { retryAfterSeconds?: number };
+      const typed = err as Error & { status?: number; retryAfterSeconds?: number };
       if (typed.retryAfterSeconds) {
         setCooldown(typed.retryAfterSeconds);
+      }
+      if (typed.status === 409) {
+        setConflictExists(true);
       }
       setErrMsg(
         typed.message || "Could not create account. Please try again."
@@ -268,9 +309,10 @@ export function AuthModal({
 
       login(res.accessToken, res.user);
 
-      if (res.user.role === "BUYER") {
+      const active = res.user.activeRole ?? res.user.role;
+      if (active === "BUYER") {
         onAuthenticated("buyer", "/buyer/dashboard");
-      } else if (res.user.role === "ADMIN") {
+      } else if (active === "ADMIN") {
         onAuthenticated("admin", "/admin");
       } else {
         onAuthenticated("seller", "/seller/dashboard");
@@ -339,7 +381,9 @@ export function AuthModal({
           </h2>
           <p className="text-xs text-pb-ink-muted">
             {otpStep
-              ? `Enter the 6-digit code sent to ${email.trim()}.`
+              ? addRoleInfo
+                ? `Enter the code sent to ${addRoleInfo.maskedEmail} to add a ${addRoleInfo.newRole} account.`
+                : `Enter the 6-digit code sent to ${email.trim()}.`
               : mode === "login"
                 ? "Sign in with your email and password."
                 : "Create your account with email, password, or Google."}
@@ -424,9 +468,30 @@ export function AuthModal({
         {errMsg && (
           <div
             role="alert"
-            className="rounded-xl border border-pb-tangerine/40 bg-pb-tangerine/15 px-3 py-2 text-xs font-medium text-pb-ink"
+            className="rounded-xl border border-pb-tangerine/40 bg-pb-tangerine/15 px-3 py-2 text-xs font-medium text-pb-ink space-y-2"
           >
-            {errMsg}
+            <p>{errMsg}</p>
+            {roleNotAdded && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountRole(roleNotAdded);
+                  handleModeSwitch("register");
+                }}
+                className="inline-flex h-7 items-center rounded-full bg-pb-ink px-3 text-[11px] font-bold text-pb-paper cursor-pointer hover:opacity-90"
+              >
+                Create {roleNotAdded === "buyer" ? "Buyer" : "Seller"} account
+              </button>
+            )}
+            {conflictExists && (
+              <button
+                type="button"
+                onClick={() => handleModeSwitch("login")}
+                className="inline-flex items-center text-[11px] font-bold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-2 cursor-pointer"
+              >
+                Sign in
+              </button>
+            )}
           </div>
         )}
 

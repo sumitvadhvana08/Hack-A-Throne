@@ -28,6 +28,7 @@ import com.kalasetu.api.service.MarketplaceDtoMapper;
 import com.kalasetu.api.service.ProductService;
 import com.kalasetu.api.service.ProfileService;
 import com.kalasetu.api.service.RealtimeEventService;
+import com.kalasetu.api.service.SelfDealingPolicy;
 import com.kalasetu.api.service.ai.LocalImageStorageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,7 @@ class SellerSecurityIntegrationTest {
     @MockitoBean private InquiryOrderService inquiryOrderService;
     @MockitoBean private MarketplaceDtoMapper mapper;
     @MockitoBean private RealtimeEventService realtimeEventService;
+    @MockitoBean private SelfDealingPolicy selfDealingPolicy;
     @MockitoBean private JwtService jwtService;
     @MockitoBean private CustomUserDetailsService userDetailsService;
     @MockitoBean private OAuth2AuthenticationSuccessHandler oAuth2SuccessHandler;

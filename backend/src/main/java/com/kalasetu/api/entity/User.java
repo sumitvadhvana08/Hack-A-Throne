@@ -2,14 +2,17 @@ package com.kalasetu.api.entity;
 
 import com.kalasetu.api.enums.AuthProvider;
 import com.kalasetu.api.enums.UserRole;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -21,6 +24,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Core KalaSetu user account shared across Google OAuth2 and Email OTP authentication.
@@ -73,12 +80,17 @@ public class User {
     private String profilePictureUrl;
 
     /**
-     * Nullable until a new user completes role selection (SELLER or BUYER).
-     * ADMIN can never be assigned through public authentication flows.
+     * @deprecated Legacy primary role kept for backward compatibility during multi-role migration.
+     * Authoritative role assignments live in the user_roles table (roleEntries).
      */
+    @Deprecated
     @Enumerated(EnumType.STRING)
     @Column(name = "role", length = 20)
     private UserRole role;
+
+    @OneToMany(mappedBy = "user", fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private Set<UserRoleEntry> roleEntries = new HashSet<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "auth_provider", nullable = false, length = 20)
@@ -97,6 +109,26 @@ public class User {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public boolean hasRole(UserRole target) {
+        if (target == null) return false;
+        if (this.roleEntries != null && !this.roleEntries.isEmpty()) {
+            return this.roleEntries.stream().anyMatch(e -> e.getRole() == target);
+        }
+        return this.role == target;
+    }
+
+    public Set<UserRole> getRoles() {
+        EnumSet<UserRole> out = EnumSet.noneOf(UserRole.class);
+        if (this.roleEntries != null && !this.roleEntries.isEmpty()) {
+            for (UserRoleEntry entry : this.roleEntries) {
+                if (entry.getRole() != null) out.add(entry.getRole());
+            }
+        } else if (this.role != null) {
+            out.add(this.role);
+        }
+        return Collections.unmodifiableSet(out);
+    }
 
     @PrePersist
     protected void onCreate() {

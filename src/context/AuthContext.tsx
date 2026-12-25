@@ -20,16 +20,19 @@ const ROLE_STORAGE_KEY = "kalasetu_role";
 const TOKEN_STORAGE_KEY = "kalasetu_access_token";
 
 function toAppRole(user: AuthUser | null): UserRole {
-  if (!user || !user.role) return "guest";
-  if (user.role === "BUYER") return "buyer";
-  if (user.role === "SELLER") return "seller";
-  if (user.role === "ADMIN") return "admin";
+  if (!user) return "guest";
+  const r = user.activeRole ?? user.role;
+  if (r === "BUYER") return "buyer";
+  if (r === "SELLER") return "seller";
+  if (r === "ADMIN") return "admin";
   return "guest";
 }
 
 export interface AuthContextValue {
   user: AuthUser | null;
   role: UserRole;
+  activeRole: "SELLER" | "BUYER" | "ADMIN" | null;
+  availableRoles: Array<"SELLER" | "BUYER" | "ADMIN">;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (accessToken: string, user: AuthUser) => void;
@@ -163,12 +166,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearLocalAuth]);
 
   const role: UserRole = user ? toAppRole(user) : getAccessToken() ? fallbackRole : "guest";
+  const activeRole = user ? (user.activeRole ?? user.role ?? null) : null;
+  const availableRoles = user?.availableRoles ?? (activeRole ? [activeRole] : []);
   const isAuthenticated = Boolean(user) || (Boolean(getAccessToken()) && role !== "guest");
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       role,
+      activeRole,
+      availableRoles,
       isAuthenticated,
       isLoading,
       login,
@@ -176,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshUser,
       setFallbackRole: persistRole,
     }),
-    [user, role, isAuthenticated, isLoading, login, logout, refreshUser, persistRole]
+    [user, role, activeRole, availableRoles, isAuthenticated, isLoading, login, logout, refreshUser, persistRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

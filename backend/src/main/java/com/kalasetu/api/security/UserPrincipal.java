@@ -1,6 +1,7 @@
 package com.kalasetu.api.security;
 
 import com.kalasetu.api.entity.User;
+import com.kalasetu.api.enums.UserRole;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -19,9 +20,16 @@ public class UserPrincipal implements UserDetails {
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(User user) {
+        this(user, user.getRole());
+    }
+
+    /**
+     * Binds this authenticated session strictly to ONE active role chosen at login.
+     */
+    public UserPrincipal(User user, UserRole activeRole) {
         this.id = user.getId();
         this.email = user.getEmail();
-        this.role = user.getRole() != null ? user.getRole().name() : "UNASSIGNED";
+        this.role = activeRole != null ? activeRole.name() : "UNASSIGNED";
         this.enabled = user.isEnabled();
         this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + this.role));
     }

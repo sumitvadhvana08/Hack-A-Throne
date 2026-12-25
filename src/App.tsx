@@ -71,6 +71,8 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [inquiries, setInquiries] = useState<BuyerInquiry[]>([]);
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
+  const [sentInquiries, setSentInquiries] = useState<BuyerInquiry[]>([]);
+  const [sentOrders, setSentOrders] = useState<MarketplaceOrder[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
   const [savedArtisanIds, setSavedArtisanIds] = useState<string[]>([]);
@@ -147,12 +149,34 @@ export default function App() {
     [setFallbackRole]
   );
 
+  const clearCachedSessionData = useCallback(() => {
+    setActiveArtisanId("");
+    setBuyerProfile(EMPTY_BUYER_PROFILE);
+    setInquiries([]);
+    setOrders([]);
+    setSentInquiries([]);
+    setSentOrders([]);
+    setMessages([]);
+    setSavedProductIds([]);
+    setSavedArtisanIds([]);
+    setNotifications([]);
+    setWizardOpen(false);
+  }, []);
+
   const handleLogout = useCallback(async () => {
     await authLogout();
+    clearCachedSessionData();
     navigate("/");
-  }, [authLogout, navigate]);
+  }, [authLogout, clearCachedSessionData, navigate]);
 
-  // Route guards driven by single AuthContext source of truth
+  // Clear cached user data immediately if logout happens in another tab (storage event)
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      clearCachedSessionData();
+    }
+  }, [authLoading, isAuthenticated, clearCachedSessionData]);
+
+  // Route guards driven strictly by activeRole from single AuthContext source of truth
   useEffect(() => {
     if (authLoading || loading) return;
 
@@ -172,6 +196,14 @@ export default function App() {
         navigate("/login?role=buyer");
       } else if (selectedRole === "seller") {
         navigate("/seller/dashboard");
+      } else if (selectedRole === "admin") {
+        navigate("/admin");
+      }
+    } else if (pathname.startsWith("/seller")) {
+      if (!isAuthenticated) {
+        navigate("/login?role=seller");
+      } else if (selectedRole === "buyer") {
+        navigate("/buyer/dashboard");
       } else if (selectedRole === "admin") {
         navigate("/admin");
       }
@@ -204,6 +236,8 @@ export default function App() {
         setProducts(data.products || []);
         setInquiries(data.inquiries || []);
         setOrders(data.orders || []);
+        setSentInquiries(data.sentInquiries || (authRole === "buyer" ? data.inquiries || [] : []));
+        setSentOrders(data.sentOrders || (authRole === "buyer" ? data.orders || [] : []));
         setMessages(data.messages || []);
         setSavedProductIds(data.savedProductIds || []);
         setSavedArtisanIds(data.savedArtisanIds || []);
@@ -278,21 +312,56 @@ export default function App() {
         } else if (event === "inquiry_updated") {
           const inq = data as BuyerInquiry;
           if (!inq.id) return;
-          setInquiries((prev) => {
-            const exists = prev.some((i) => i.id === inq.id);
-            return exists
-              ? prev.map((i) => (i.id === inq.id ? inq : i))
-              : [inq, ...prev];
-          });
+          if (authRole === "buyer") {
+            setInquiries((prev) => {
+              const exists = prev.some((i) => i.id === inq.id);
+              return exists ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev];
+            });
+            setSentInquiries((prev) => {
+              const exists = prev.some((i) => i.id === inq.id);
+              return exists ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev];
+            });
+          } else {
+            // Seller: incoming belongs in inquiries; outgoing (buyer) belongs in sentInquiries
+            if (inq.artisanId === activeArtisanId) {
+              setInquiries((prev) => {
+                const exists = prev.some((i) => i.id === inq.id);
+                return exists ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev];
+              });
+            }
+            if (buyerProfile.id && inq.buyerId === buyerProfile.id) {
+              setSentInquiries((prev) => {
+                const exists = prev.some((i) => i.id === inq.id);
+                return exists ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev];
+              });
+            }
+          }
         } else if (event === "order_updated") {
           const ord = data as MarketplaceOrder;
           if (!ord.id) return;
-          setOrders((prev) => {
-            const exists = prev.some((o) => o.id === ord.id);
-            return exists
-              ? prev.map((o) => (o.id === ord.id ? ord : o))
-              : [ord, ...prev];
-          });
+          if (authRole === "buyer") {
+            setOrders((prev) => {
+              const exists = prev.some((o) => o.id === ord.id);
+              return exists ? prev.map((o) => (o.id === ord.id ? ord : o)) : [ord, ...prev];
+            });
+            setSentOrders((prev) => {
+              const exists = prev.some((o) => o.id === ord.id);
+              return exists ? prev.map((o) => (o.id === ord.id ? ord : o)) : [ord, ...prev];
+            });
+          } else {
+            if (ord.artisanId === activeArtisanId) {
+              setOrders((prev) => {
+                const exists = prev.some((o) => o.id === ord.id);
+                return exists ? prev.map((o) => (o.id === ord.id ? ord : o)) : [ord, ...prev];
+              });
+            }
+            if (buyerProfile.id && ord.buyerOrganization === buyerProfile.businessName && ord.artisanId !== activeArtisanId) {
+              setSentOrders((prev) => {
+                const exists = prev.some((o) => o.id === ord.id);
+                return exists ? prev.map((o) => (o.id === ord.id ? ord : o)) : [ord, ...prev];
+              });
+            }
+          }
         } else if (event === "notification") {
           const notif = data as ArtisanNotification;
           if (!notif.id) return;
@@ -316,7 +385,7 @@ export default function App() {
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [authLoading, isAuthenticated, authUser?.id, authRole, loadBootstrap]);
+  }, [authLoading, isAuthenticated, authUser?.id, authRole, activeArtisanId, buyerProfile.id, buyerProfile.businessName, loadBootstrap]);
 
   const fallbackArtisan: Artisan = {
     id: String(authUser?.id || "artisan-demo"),
@@ -365,21 +434,40 @@ export default function App() {
     setProducts((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
-  const handleInquiryCreated = useCallback((inq: BuyerInquiry) => {
-    setInquiries((prev) => (prev.some((i) => i.id === inq.id) ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev]));
-  }, []);
+  const handleInquiryCreated = useCallback(
+    (inq: BuyerInquiry) => {
+      if (selectedRole === "seller") {
+        setSentInquiries((prev) =>
+          prev.some((i) => i.id === inq.id) ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev]
+        );
+      } else {
+        setInquiries((prev) =>
+          prev.some((i) => i.id === inq.id) ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev]
+        );
+        setSentInquiries((prev) =>
+          prev.some((i) => i.id === inq.id) ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev]
+        );
+      }
+    },
+    [selectedRole]
+  );
 
   const handleInquiryUpdated = useCallback(
     (inq: BuyerInquiry, createdOrder?: MarketplaceOrder) => {
       setInquiries((prev) => prev.map((i) => (i.id === inq.id ? inq : i)));
+      setSentInquiries((prev) => prev.map((i) => (i.id === inq.id ? inq : i)));
       if (createdOrder) {
-        setOrders((prev) => {
-          const exists = prev.some((o) => o.id === createdOrder.id);
-          return exists ? prev : [createdOrder, ...prev];
-        });
+        if (createdOrder.artisanId === activeArtisanId && selectedRole === "seller") {
+          setOrders((prev) => (prev.some((o) => o.id === createdOrder.id) ? prev : [createdOrder, ...prev]));
+        } else {
+          setSentOrders((prev) => (prev.some((o) => o.id === createdOrder.id) ? prev : [createdOrder, ...prev]));
+          if (selectedRole !== "seller") {
+            setOrders((prev) => (prev.some((o) => o.id === createdOrder.id) ? prev : [createdOrder, ...prev]));
+          }
+        }
       }
     },
-    []
+    [activeArtisanId, selectedRole]
   );
 
   const handleOrderUpdated = useCallback((ord: MarketplaceOrder) => {
@@ -626,8 +714,8 @@ export default function App() {
           onBuyerProfileUpdated={setBuyerProfile}
           artisans={artisans}
           products={products}
-          inquiries={inquiries}
-          orders={orders}
+          inquiries={isMarketplaceAlias && selectedRole === "seller" ? sentInquiries : inquiries}
+          orders={isMarketplaceAlias && selectedRole === "seller" ? sentOrders : orders}
           messages={messages}
           savedProductIds={savedProductIds}
           savedArtisanIds={savedArtisanIds}

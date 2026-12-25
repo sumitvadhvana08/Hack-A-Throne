@@ -1,5 +1,6 @@
 package com.kalasetu.api.security;
 
+import com.kalasetu.api.enums.UserRole;
 import com.kalasetu.api.service.JwtService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -47,7 +48,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 Long userId = jwtService.extractUserId(token);
-                UserDetails userDetails = userDetailsService.loadUserById(userId);
+                String roleClaim = jwtService.extractRole(token);
+                UserRole activeRole = (roleClaim != null && !roleClaim.isBlank() && !"UNASSIGNED".equalsIgnoreCase(roleClaim))
+                        ? UserRole.valueOf(roleClaim.trim().toUpperCase())
+                        : null;
+                UserDetails userDetails = activeRole != null
+                        ? userDetailsService.loadUserByIdAndActiveRole(userId, activeRole)
+                        : userDetailsService.loadUserById(userId);
                 if (userDetails.isEnabled()) {
                     UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                             userDetails,
@@ -58,7 +65,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 }
             } catch (RuntimeException ignored) {
-                // Invalid token or missing user — continue unauthenticated
+                // Invalid token, missing user, or revoked role — continue unauthenticated
                 SecurityContextHolder.clearContext();
             }
         }

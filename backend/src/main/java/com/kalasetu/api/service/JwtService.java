@@ -2,6 +2,7 @@ package com.kalasetu.api.service;
 
 import com.kalasetu.api.config.AuthProperties;
 import com.kalasetu.api.entity.User;
+import com.kalasetu.api.enums.UserRole;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -25,9 +26,16 @@ public class JwtService {
     private final AuthProperties authProperties;
 
     public String generateAccessToken(User user) {
+        return generateAccessToken(user, user.getRole());
+    }
+
+    /**
+     * Issues an access JWT bound to exactly ONE active role for this session (never the full role list).
+     */
+    public String generateAccessToken(User user, UserRole activeRole) {
         Instant now = Instant.now();
         Instant expiry = now.plusMillis(authProperties.getJwt().getExpirationMs());
-        String roleClaim = user.getRole() != null ? user.getRole().name() : "UNASSIGNED";
+        String roleClaim = activeRole != null ? activeRole.name() : "UNASSIGNED";
 
         return Jwts.builder()
                 .subject(String.valueOf(user.getId()))
@@ -66,6 +74,10 @@ public class JwtService {
 
     public String extractEmail(String token) {
         return parseClaims(token).get("email", String.class);
+    }
+
+    public String extractRole(String token) {
+        return parseClaims(token).get("role", String.class);
     }
 
     private SecretKey getSigningKey() {

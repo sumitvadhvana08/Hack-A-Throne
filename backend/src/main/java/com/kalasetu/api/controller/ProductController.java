@@ -35,6 +35,7 @@ public class ProductController {
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> list(
+            @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long artisanId,
             @RequestParam(required = false) String search,
@@ -45,14 +46,19 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
+        Long excludeOwnerUserId = (principal != null && "BUYER".equals(principal.getRole())) ? principal.getId() : null;
         return ResponseEntity.ok(productService.searchPublicProducts(
-                category, artisanId, search, minPrice, maxPrice, maxMoq, sort, page, size
+                category, artisanId, search, minPrice, maxPrice, maxMoq, sort, page, size, excludeOwnerUserId
         ));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> get(@PathVariable Long id) {
-        return ResponseEntity.ok(productService.getProductWithArtisan(id));
+    public ResponseEntity<Map<String, Object>> get(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        Long viewerUserId = principal != null ? principal.getId() : null;
+        return ResponseEntity.ok(productService.getProductWithArtisan(id, viewerUserId));
     }
 
     @PostMapping

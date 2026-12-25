@@ -1,7 +1,6 @@
 package com.kalasetu.api.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.kalasetu.api.config.AuthProperties;
 import com.kalasetu.api.config.CorsConfig;
 import com.kalasetu.api.config.SecurityConfig;
 import com.kalasetu.api.dto.ApiMessageResponse;
@@ -15,6 +14,8 @@ import com.kalasetu.api.security.OAuth2RoleCookieFilter;
 import com.kalasetu.api.service.AuthService;
 import com.kalasetu.api.service.EmailOtpService;
 import com.kalasetu.api.service.JwtService;
+import com.kalasetu.api.service.RefreshTokenService;
+import com.kalasetu.api.service.ai.LocalImageStorageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -34,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({
         SecurityConfig.class,
         CorsConfig.class,
-        AuthProperties.class,
+        LocalImageStorageService.class,
         JwtAuthenticationFilter.class,
         OAuth2RoleCookieFilter.class
 })
@@ -50,6 +51,8 @@ class AuthControllerTest {
     private EmailOtpService emailOtpService;
     @MockitoBean
     private AuthService authService;
+    @MockitoBean
+    private RefreshTokenService refreshTokenService;
     @MockitoBean
     private JwtService jwtService;
     @MockitoBean
@@ -89,7 +92,7 @@ class AuthControllerTest {
 
     @Test
     void exchangeOAuthCode_invalidCode_returnsUnauthorized() throws Exception {
-        when(authService.exchangeOAuthCode("bad-code"))
+        when(authService.exchangeOAuthCodeWithSession("bad-code"))
                 .thenThrow(new UnauthorizedException("Invalid or expired Google sign-in code."));
 
         mockMvc.perform(post("/api/auth/oauth2/exchange")

@@ -18,6 +18,7 @@ import com.kalasetu.api.security.UserPrincipal;
 import com.kalasetu.api.service.MarketplaceDtoMapper;
 import com.kalasetu.api.service.ProfileService;
 import com.kalasetu.api.service.RealtimeEventService;
+import com.kalasetu.api.service.SelfDealingPolicy;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -53,6 +54,7 @@ public class MessageNotificationController {
     private final ProfileService profileService;
     private final MarketplaceDtoMapper mapper;
     private final RealtimeEventService realtimeEventService;
+    private final SelfDealingPolicy selfDealingPolicy;
 
     @GetMapping("/messages/threads")
     @Transactional(readOnly = true)
@@ -121,10 +123,15 @@ public class MessageNotificationController {
         BuyerProfile buyer = requireBuyer(principal);
         Artisan artisan = artisanRepository.findById(body.artisanId())
                 .orElseThrow(() -> new ResourceNotFoundException("Artisan not found."));
+        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+        selfDealingPolicy.assertNotOwnArtisan(buyerUserId, artisan);
 
         Product product = null;
         if (body.productId() != null) {
             product = productRepository.findById(body.productId()).orElse(null);
+            if (product != null) {
+                selfDealingPolicy.assertNotOwnProduct(buyerUserId, product);
+            }
         }
 
         LanguageCode lang = LanguageCode.en;
@@ -151,7 +158,6 @@ public class MessageNotificationController {
                 .build());
 
         Map<String, Object> dto = toSafeMessageDto(saved);
-        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
         Long sellerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
         realtimeEventService.publishAfterCommit(() -> {
             realtimeEventService.sendToUser(buyerUserId, "message", dto);

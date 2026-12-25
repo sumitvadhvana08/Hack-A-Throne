@@ -13,6 +13,8 @@ export interface AuthUser {
   email: string;
   profilePictureUrl: string | null;
   role: BackendAuthRole | null;
+  activeRole?: BackendAuthRole | null;
+  availableRoles?: BackendAuthRole[];
   authProvider: BackendAuthProvider;
   emailVerified: boolean;
   enabled: boolean;
@@ -75,6 +77,7 @@ async function authFetch<T>(
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
+    credentials: "include",
     headers,
   });
 
@@ -82,8 +85,9 @@ async function authFetch<T>(
   if (!res.ok) {
     const err = new Error(
       (data as { message?: string }).message || `Request failed (${res.status})`
-    ) as Error & { status?: number; retryAfterSeconds?: number };
+    ) as Error & { status?: number; code?: string; retryAfterSeconds?: number };
     err.status = res.status;
+    err.code = (data as { code?: string }).code;
     err.retryAfterSeconds = (data as { retryAfterSeconds?: number }).retryAfterSeconds;
     throw err;
   }
@@ -105,9 +109,11 @@ export const authApi = {
     role: "SELLER" | "BUYER";
   }) =>
     authFetch<{
+      status?: string;
       requiresOtp: boolean;
       email: string;
       purpose: string;
+      role?: BackendAuthRole;
       message: string;
       cooldownSeconds?: number;
     }>(
@@ -119,7 +125,7 @@ export const authApi = {
       false
     ),
 
-  login: async (payload: { email: string; password: string }) => {
+  login: async (payload: { email: string; password: string; role?: "SELLER" | "BUYER" }) => {
     const res = await authFetch<{
       requiresOtp: boolean;
       accessToken?: string;
@@ -229,6 +235,7 @@ export const authApi = {
       const token = getAccessToken();
       await fetch(`${API_BASE_URL}/api/auth/logout`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -68,31 +68,48 @@ public class BootstrapController {
         List<Map<String, Object>> notifications = Collections.emptyList();
         List<Map<String, Object>> inquiries = Collections.emptyList();
         List<Map<String, Object>> orders = Collections.emptyList();
+        List<Map<String, Object>> sentInquiries = Collections.emptyList();
+        List<Map<String, Object>> sentOrders = Collections.emptyList();
         List<Map<String, Object>> messages = Collections.emptyList();
         String activeArtisanId = null;
 
         if (principal != null) {
             User user = userRepository.findById(principal.getId()).orElse(null);
             if (user != null) {
-                if (user.getRole() == UserRole.BUYER) {
+                String activeRole = principal.getRole();
+                if ("BUYER".equals(activeRole)) {
                     BuyerProfile bp = profileService.ensureBuyerProfile(user);
                     buyerDto = mapper.toBuyerProfileDto(bp);
                     savedProductIds = bp.getSavedProducts().stream().map(p -> String.valueOf(p.getId())).toList();
                     savedArtisanIds = bp.getSavedArtisans().stream().map(a -> String.valueOf(a.getId())).toList();
                     inquiries = inquiryOrderService.listBuyerInquiries(bp, null);
                     orders = inquiryOrderService.listBuyerOrders(bp);
+                    sentInquiries = inquiries;
+                    sentOrders = orders;
                     messages = messageRepository.findByBuyerIdOrderByCreatedAtAsc(bp.getId())
                             .stream().map(mapper::toMessageDto).toList();
-                } else if (user.getRole() == UserRole.SELLER) {
+                } else if ("SELLER".equals(activeRole)) {
                     Artisan artisan = profileService.ensureArtisanProfile(user);
+                    BuyerProfile bp = profileService.ensureBuyerProfile(user);
+                    buyerDto = mapper.toBuyerProfileDto(bp);
                     activeArtisanId = String.valueOf(artisan.getId());
                     inquiries = inquiryOrderService.listInquiries(artisan.getId());
                     orders = inquiryOrderService.listArtisanOrders(artisan.getId());
-                    messages = messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId())
-                            .stream().map(mapper::toMessageDto).toList();
+                    sentInquiries = inquiryOrderService.listBuyerInquiries(bp, null);
+                    sentOrders = inquiryOrderService.listBuyerOrders(bp);
+                    java.util.LinkedHashMap<String, Map<String, Object>> mergedMsgs = new java.util.LinkedHashMap<>();
+                    for (var m : messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId())) {
+                        var dto = mapper.toMessageDto(m);
+                        mergedMsgs.put(String.valueOf(dto.get("id")), dto);
+                    }
+                    for (var m : messageRepository.findByBuyerIdOrderByCreatedAtAsc(bp.getId())) {
+                        var dto = mapper.toMessageDto(m);
+                        mergedMsgs.putIfAbsent(String.valueOf(dto.get("id")), dto);
+                    }
+                    messages = new java.util.ArrayList<>(mergedMsgs.values());
                     notifications = notificationRepository.findByArtisanIdOrderByCreatedAtDesc(artisan.getId())
                             .stream().map(mapper::toNotificationDto).toList();
-                } else if (user.getRole() == UserRole.ADMIN) {
+                } else if ("ADMIN".equals(activeRole)) {
                     inquiries = inquiryOrderService.listInquiries(null);
                     orders = inquiryOrderService.listOrders();
                 }
@@ -103,9 +120,13 @@ public class BootstrapController {
         payload.put("artisans", profileService.getAllArtisans());
         payload.put("activeArtisanId", activeArtisanId);
         payload.put("buyerProfile", buyerDto);
-        payload.put("products", productService.listProducts(null, null, principal == null));
+        Long viewerUserId = principal != null ? principal.getId() : null;
+        boolean publishedOnly = principal == null || "BUYER".equals(principal.getRole());
+        payload.put("products", productService.listProducts(null, null, publishedOnly, viewerUserId));
         payload.put("inquiries", inquiries);
         payload.put("orders", orders);
+        payload.put("sentInquiries", sentInquiries);
+        payload.put("sentOrders", sentOrders);
         payload.put("messages", messages);
         payload.put("savedProductIds", savedProductIds);
         payload.put("savedArtisanIds", savedArtisanIds);

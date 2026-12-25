@@ -97,6 +97,7 @@ export interface Product {
   voiceTranscript?: string;
   sourceLanguage?: LanguageCode;
   pricingReason?: string;
+  isOwnProduct?: boolean;
 }
 
 export interface ComparableMarketItem {
@@ -267,6 +268,8 @@ export interface BootstrapPayload {
   products: Product[];
   inquiries: BuyerInquiry[];
   orders: MarketplaceOrder[];
+  sentInquiries?: BuyerInquiry[];
+  sentOrders?: MarketplaceOrder[];
   messages: ChatMessage[];
   savedProductIds: string[];
   savedArtisanIds: string[];

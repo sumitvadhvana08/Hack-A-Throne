@@ -41,9 +41,9 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
         try {
             OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
             UserRole requestedRole = readAndClearRoleCookie(request, response);
-            User user = googleAuthService.authenticateGoogleUser(oAuth2User, requestedRole);
+            GoogleAuthService.GoogleAuthResult result = googleAuthService.authenticateGoogleUserWithRole(oAuth2User, requestedRole);
 
-            String oneTimeCode = codeStore.createCode(user.getId());
+            String oneTimeCode = codeStore.createCode(result.user().getId(), result.activeRole());
             String redirectUrl = UriComponentsBuilder
                     .fromUriString(authProperties.getFrontendUrl())
                     .path("/auth/callback")

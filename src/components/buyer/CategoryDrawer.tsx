@@ -36,6 +36,8 @@ interface CategoryDrawerProps {
   quotationsCount: number;
   ordersCount: number;
   savedCount: number;
+  basePath?: "/buyer" | "/marketplace";
+  hideBuyerServices?: boolean;
   onNavigate: (path: string) => void;
   onSelectCategory: (slug: string, subcategory?: string) => void;
 }
@@ -76,6 +78,8 @@ export function CategoryDrawer({
   quotationsCount,
   ordersCount,
   savedCount,
+  basePath = "/buyer",
+  hideBuyerServices = false,
   onNavigate,
   onSelectCategory,
 }: CategoryDrawerProps) {
@@ -156,19 +160,19 @@ export function CategoryDrawer({
                 icon={<Home className="size-4" />}
                 label="Home"
                 active={activeRoute === "dashboard"}
-                onClick={() => go("/buyer/dashboard")}
+                onClick={() => go(`${basePath}/${basePath === "/marketplace" ? "explore" : "dashboard"}`)}
               />
               <DrawerLink
                 icon={<LayoutGrid className="size-4" />}
                 label="All Products"
                 active={activeRoute === "explore" && !activeCategorySlug}
-                onClick={() => go("/buyer/explore")}
+                onClick={() => go(`${basePath}/explore`)}
               />
               <DrawerLink
                 icon={<Store className="size-4" />}
                 label="Discover Artisans"
                 active={activeRoute === "artisans"}
-                onClick={() => go("/buyer/artisans")}
+                onClick={() => go(`${basePath}/artisans`)}
               />
             </ul>
           </div>
@@ -183,7 +187,7 @@ export function CategoryDrawer({
               </p>
               <button
                 type="button"
-                onClick={() => go("/buyer/categories")}
+                onClick={() => go(`${basePath}/categories`)}
                 className="text-[11px] font-semibold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-2 cursor-pointer"
               >
                 View all
@@ -257,10 +261,10 @@ export function CategoryDrawer({
 
           <hr className="border-pb-border mx-2" />
 
-          {/* Buyer Services Section */}
+          {/* Buyer Services Section (also lets Sellers track outgoing quotes to other artisans) */}
           <div>
             <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
-              Buyer Services
+              {hideBuyerServices ? "My Buying Activity" : "Buyer Services"}
             </p>
             <ul className="space-y-0.5">
               <DrawerLink
@@ -268,59 +272,65 @@ export function CategoryDrawer({
                 label="My Quotations"
                 badge={quotationsCount}
                 active={activeRoute === "quotations"}
-                onClick={() => go("/buyer/quotations")}
+                onClick={() => go(`${basePath}/quotations`)}
               />
               <DrawerLink
                 icon={<Package className="size-4" />}
                 label="My Orders"
                 badge={ordersCount}
                 active={activeRoute === "orders"}
-                onClick={() => go("/buyer/orders")}
+                onClick={() => go(`${basePath}/orders`)}
               />
-              <DrawerLink
-                icon={<Heart className="size-4" />}
-                label="Saved Products"
-                badge={savedCount}
-                active={activeRoute === "saved"}
-                onClick={() => go("/buyer/saved")}
-              />
+              {!hideBuyerServices && (
+                <DrawerLink
+                  icon={<Heart className="size-4" />}
+                  label="Saved Products"
+                  badge={savedCount}
+                  active={activeRoute === "saved"}
+                  onClick={() => go("/buyer/saved")}
+                />
+              )}
               <DrawerLink
                 icon={<MessageSquare className="size-4" />}
                 label="Messages"
                 active={activeRoute === "messages"}
-                onClick={() => go("/buyer/messages")}
+                onClick={() => go(`${basePath}/messages`)}
               />
             </ul>
           </div>
 
-          <hr className="border-pb-border mx-2" />
+          {!hideBuyerServices && (
+            <>
+              <hr className="border-pb-border mx-2" />
 
-          {/* Account Section */}
-          <div className="pb-4">
-            <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
-              Account
-            </p>
-            <ul className="space-y-0.5">
-              <DrawerLink
-                icon={<User className="size-4" />}
-                label="User Profile"
-                active={activeRoute === "profile"}
-                onClick={() => go("/buyer/profile")}
-              />
-              <DrawerLink
-                icon={<Building2 className="size-4" />}
-                label="Organization Profile"
-                active={false}
-                onClick={() => go("/buyer/profile")}
-              />
-              <DrawerLink
-                icon={<Settings className="size-4" />}
-                label="Settings"
-                active={activeRoute === "settings"}
-                onClick={() => go("/buyer/settings")}
-              />
-            </ul>
-          </div>
+              {/* Account Section */}
+              <div className="pb-4">
+                <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
+                  Account
+                </p>
+                <ul className="space-y-0.5">
+                  <DrawerLink
+                    icon={<User className="size-4" />}
+                    label="User Profile"
+                    active={activeRoute === "profile"}
+                    onClick={() => go("/buyer/profile")}
+                  />
+                  <DrawerLink
+                    icon={<Building2 className="size-4" />}
+                    label="Organization Profile"
+                    active={false}
+                    onClick={() => go("/buyer/profile")}
+                  />
+                  <DrawerLink
+                    icon={<Settings className="size-4" />}
+                    label="Settings"
+                    active={activeRoute === "settings"}
+                    onClick={() => go("/buyer/settings")}
+                  />
+                </ul>
+              </div>
+            </>
+          )}
         </div>
       </aside>
     </div>

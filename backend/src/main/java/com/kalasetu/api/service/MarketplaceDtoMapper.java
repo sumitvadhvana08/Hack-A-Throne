@@ -91,6 +91,14 @@ public class MarketplaceDtoMapper {
     }
 
     public Map<String, Object> toProductDto(Product p) {
+        return toProductDto(p, null);
+    }
+
+    public Map<String, Object> toProductDto(Product p, Long viewerUserId) {
+        boolean isOwn = viewerUserId != null
+                && p.getArtisan() != null
+                && p.getArtisan().getUser() != null
+                && viewerUserId.equals(p.getArtisan().getUser().getId());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", String.valueOf(p.getId()));
         m.put("sku", p.getSku());
@@ -138,6 +146,7 @@ public class MarketplaceDtoMapper {
         m.put("voiceTranscript", p.getVoiceTranscript());
         m.put("sourceLanguage", p.getSourceLanguage() != null ? p.getSourceLanguage().name() : null);
         m.put("pricingReason", p.getPricingReason());
+        m.put("isOwnProduct", isOwn);
         return m;
     }
 

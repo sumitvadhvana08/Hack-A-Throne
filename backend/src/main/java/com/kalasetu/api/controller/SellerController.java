@@ -31,6 +31,7 @@ import com.kalasetu.api.service.MarketplaceDtoMapper;
 import com.kalasetu.api.service.ProductService;
 import com.kalasetu.api.service.ProfileService;
 import com.kalasetu.api.service.RealtimeEventService;
+import com.kalasetu.api.service.SelfDealingPolicy;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -81,6 +82,7 @@ public class SellerController {
     private final InquiryOrderService inquiryOrderService;
     private final MarketplaceDtoMapper mapper;
     private final RealtimeEventService realtimeEventService;
+    private final SelfDealingPolicy selfDealingPolicy;
 
     @GetMapping("/profile")
     @Transactional(readOnly = true)
@@ -344,6 +346,9 @@ public class SellerController {
         Artisan artisan = resolveArtisan(principal);
         BuyerProfile buyer = buyerProfileRepository.findById(req.buyerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Buyer thread not found."));
+        Long sellerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
+        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+        selfDealingPolicy.assertDifferentUsers(buyerUserId, sellerUserId);
 
         Product product = null;
         if (req.productId() != null) {
@@ -376,8 +381,6 @@ public class SellerController {
                 .build());
 
         Map<String, Object> dto = toSafeMessageDto(saved);
-        Long sellerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
-        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
         realtimeEventService.publishAfterCommit(() -> {
             realtimeEventService.sendToUser(sellerUserId, "message", dto);
             if (buyerUserId != null && !buyerUserId.equals(sellerUserId)) {

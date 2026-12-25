@@ -50,7 +50,7 @@ class InquiryOrderServiceTest {
     @BeforeEach
     void setUp() {
         MarketplaceDtoMapper mapper = new MarketplaceDtoMapper(new com.fasterxml.jackson.databind.ObjectMapper());
-        service = new InquiryOrderService(inquiryRepository, orderRepository, productRepository, notificationRepository, artisanRepository, mapper, realtimeEventService);
+        service = new InquiryOrderService(inquiryRepository, orderRepository, productRepository, notificationRepository, artisanRepository, mapper, realtimeEventService, new SelfDealingPolicy());
     }
 
     @Test

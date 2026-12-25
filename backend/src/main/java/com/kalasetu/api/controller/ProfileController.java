@@ -18,6 +18,7 @@ import com.kalasetu.api.security.UserPrincipal;
 import com.kalasetu.api.service.MarketplaceDtoMapper;
 import com.kalasetu.api.service.ProductService;
 import com.kalasetu.api.service.ProfileService;
+import com.kalasetu.api.service.SelfDealingPolicy;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,7 @@ public class ProfileController {
     private final ProductRepository productRepository;
     private final ArtisanRepository artisanRepository;
     private final NewsletterSubscriberRepository newsletterRepository;
+    private final SelfDealingPolicy selfDealingPolicy;
 
     @GetMapping("/artisans")
     public ResponseEntity<Map<String, Object>> listArtisans() {
@@ -140,6 +142,7 @@ public class ProfileController {
         if (exists) {
             buyer.getSavedProducts().removeIf(p -> p.getId().equals(id));
         } else {
+            selfDealingPolicy.assertNotOwnProduct(user.getId(), product);
             buyer.getSavedProducts().add(product);
         }
         buyerProfileRepository.saveAndFlush(buyer);
@@ -165,6 +168,7 @@ public class ProfileController {
         if (exists) {
             buyer.getSavedArtisans().removeIf(a -> a.getId().equals(id));
         } else {
+            selfDealingPolicy.assertNotOwnArtisan(user.getId(), artisan);
             buyer.getSavedArtisans().add(artisan);
         }
         buyerProfileRepository.saveAndFlush(buyer);

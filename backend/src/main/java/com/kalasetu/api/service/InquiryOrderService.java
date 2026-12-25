@@ -43,6 +43,7 @@ public class InquiryOrderService {
     private final ArtisanRepository artisanRepository;
     private final MarketplaceDtoMapper mapper;
     private final RealtimeEventService realtimeEventService;
+    private final SelfDealingPolicy selfDealingPolicy;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listBuyerInquiries(BuyerProfile buyer, String statusFilter) {
@@ -78,6 +79,8 @@ public class InquiryOrderService {
         if (!product.isPublished()) {
             throw new ConflictException("This product is not currently available for quotations.");
         }
+        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+        selfDealingPolicy.assertNotOwnProduct(buyerUserId, product);
         if (req.quantity() < product.getMoq()) {
             throw new BadRequestException("Quantity must be at least the product MOQ of " + product.getMoq() + " units.");
         }
@@ -137,7 +140,6 @@ public class InquiryOrderService {
 
         Map<String, Object> inqDto = mapper.toInquiryDto(saved);
         Map<String, Object> notifDto = mapper.toNotificationDto(notif);
-        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
         Long sellerUserId = product.getArtisan().getUser() != null ? product.getArtisan().getUser().getId() : null;
         realtimeEventService.publishAfterCommit(() -> {
             sendPair(buyerUserId, sellerUserId, "inquiry_updated", inqDto);
@@ -155,6 +157,8 @@ public class InquiryOrderService {
         BuyerInquiry inq = inquiryRepository.findById(inquiryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found."));
         assertBuyerOwnsInquiry(buyer, inq);
+        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+        selfDealingPolicy.assertNotOwnArtisan(buyerUserId, inq.getArtisan());
 
         String targetStatus = normalizeAction(req.action());
         if ("accepted".equals(inq.getStatus())) {
@@ -290,12 +294,47 @@ public class InquiryOrderService {
     }
 
     /**
+     * Dispatches inquiry response based on actual record ownership (buyer side vs seller side),
+     * so a seller who sent an RFQ to another artisan can accept/decline the counter-offer as buyer.
+     * Self-dealing is always blocked.
+     */
+    @Transactional
+    public Map<String, Object> respondByOwner(Artisan ownArtisan, BuyerProfile ownBuyer, Long inquiryId, RespondInquiryRequest req) {
+        BuyerInquiry inq = inquiryRepository.findById(inquiryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Quotation not found."));
+        Long userId = ownBuyer != null && ownBuyer.getUser() != null
+                ? ownBuyer.getUser().getId()
+                : (ownArtisan != null && ownArtisan.getUser() != null ? ownArtisan.getUser().getId() : null);
+        Long artisanOwnerId = inq.getArtisan() != null && inq.getArtisan().getUser() != null
+                ? inq.getArtisan().getUser().getId() : null;
+        Long buyerOwnerId = inq.getBuyer() != null && inq.getBuyer().getUser() != null
+                ? inq.getBuyer().getUser().getId() : null;
+
+        selfDealingPolicy.assertDifferentUsers(buyerOwnerId, artisanOwnerId);
+
+        if (ownArtisan != null && inq.getArtisan() != null && inq.getArtisan().getId().equals(ownArtisan.getId())) {
+            return sellerRespond(ownArtisan, inquiryId, req);
+        }
+        if (ownBuyer != null && inq.getBuyer() != null && inq.getBuyer().getId().equals(ownBuyer.getId())) {
+            return buyerRespond(ownBuyer, inquiryId, req);
+        }
+        if (userId != null && userId.equals(buyerOwnerId)) {
+            return buyerRespond(ownBuyer, inquiryId, req);
+        }
+        throw new ResourceNotFoundException("Quotation not found.");
+    }
+
+    /**
      * Reusable seller-side transition (returns 404 when owned by another artisan).
      */
     @Transactional
     public Map<String, Object> sellerRespond(Artisan artisan, Long inquiryId, RespondInquiryRequest req) {
         BuyerInquiry inq = inquiryRepository.findByIdAndArtisanId(inquiryId, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found."));
+        Long sellerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
+        Long buyerUserId = inq.getBuyer() != null && inq.getBuyer().getUser() != null
+                ? inq.getBuyer().getUser().getId() : null;
+        selfDealingPolicy.assertDifferentUsers(buyerUserId, sellerUserId);
         String targetStatus = normalizeAction(req.action());
         if ("accepted".equals(inq.getStatus()) || "declined".equals(inq.getStatus())) {
             throw new ConflictException("Cannot modify a closed quotation (status: " + inq.getStatus() + ").");
@@ -361,6 +400,8 @@ public class InquiryOrderService {
         Map<String, Object> notifDtoRef = null;
 
         if ("accepted".equals(status)) {
+            // Final transactional self-dealing guard before creating an order
+            selfDealingPolicy.assertDifferentUsers(buyerUserId, sellerUserId);
             if (orderRepository.findByInquiryId(saved.getId()).isPresent()) {
                 throw new ConflictException("An order already exists for this quotation.");
             }

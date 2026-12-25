@@ -40,6 +40,7 @@ import { PillButton } from "../landing/PalletUI.tsx";
 import { BrandMark } from "../ui/BrandMark.tsx";
 import { EmptyState, StatusLabel } from "../ui/SharedUI.tsx";
 import { ThemeToggle, type ThemeMode } from "../ui/ThemeToggle.tsx";
+import { UserProfileMenu } from "../ui/UserProfileMenu.tsx";
 import {
   BUYER_CATEGORY_LIST,
   DEMO_SUPPLEMENT_PRODUCTS,
@@ -141,6 +142,8 @@ export function BuyerApp(props: BuyerAppProps) {
 
   const auth = useAuth();
   const t = TRANSLATIONS[language];
+  const isSellerOrAdminBrowsing = selectedRole === "seller" || selectedRole === "admin";
+  const catalogBase: "/buyer" | "/marketplace" = isSellerOrAdminBrowsing ? "/marketplace" : "/buyer";
 
   // Show ONLY actual published products fetched from the database (no dummy supplements)
   const allCatalogProducts = useMemo<CatalogProduct[]>(() => {
@@ -160,8 +163,8 @@ export function BuyerApp(props: BuyerAppProps) {
   const [lastProductOrigin, setLastProductOrigin] = useState<string>("/buyer/explore");
 
   function openProduct(productId: string) {
-    setLastProductOrigin(window.location.pathname || "/buyer/explore");
-    onNavigate(`/buyer/products/${productId}`);
+    setLastProductOrigin(window.location.pathname || `${catalogBase}/explore`);
+    onNavigate(`${catalogBase}/products/${productId}`);
   }
 
   const productBackLabel = lastProductOrigin.includes("/category/")
@@ -256,6 +259,14 @@ export function BuyerApp(props: BuyerAppProps) {
   }
 
   async function handleToggleSave(product: CatalogProduct) {
+    if (product.isOwnProduct) {
+      showNotice("err", "You can't save your own product.");
+      return;
+    }
+    if (isSellerOrAdminBrowsing) {
+      showNotice("err", "Log in as Buyer to bookmark products to your shortlist.");
+      return;
+    }
     if (product.isDemoSupplement) {
       setLocalSavedDemoIds((prev) => {
         const exists = prev.includes(product.id);
@@ -268,8 +279,9 @@ export function BuyerApp(props: BuyerAppProps) {
       const already = savedProductIds.includes(product.id);
       await onToggleSavedProduct(product.id);
       showNotice("ok", already ? "Removed from Saved Products." : "Saved to your shortlist.");
-    } catch {
-      showNotice("err", "Could not update saved products right now.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not update saved products right now.";
+      showNotice("err", msg);
     }
   }
 
@@ -278,7 +290,7 @@ export function BuyerApp(props: BuyerAppProps) {
     setAiError(null);
     setActiveSubcategory(subcategory || "all");
     setCategoryFilter(slug);
-    onNavigate(`/buyer/category/${slug}`);
+    onNavigate(`${catalogBase}/category/${slug}`);
   }
 
   async function handleAISearch(e?: React.FormEvent) {
@@ -303,13 +315,21 @@ export function BuyerApp(props: BuyerAppProps) {
   }
 
   function openQuoteModal(p: CatalogProduct) {
+    if (p.isOwnProduct) {
+      showNotice("err", "You can't request a quotation on your own product.");
+      return;
+    }
+    const orgName =
+      buyerProfile.businessName && buyerProfile.businessName !== "Guest Buyer"
+        ? buyerProfile.businessName
+        : auth.user?.fullName || auth.user?.email || "KalaSetu Buyer";
     setQuoteProduct(p);
     setQuoteError(null);
     setQuoteQty(Math.max(p.moq, 1));
     setQuotePrice(Math.round(p.price * 0.94));
     setQuoteLocation(buyerProfile.location || "Mumbai, Maharashtra");
     setQuoteMsg(
-      `We are interested in sourcing ${Math.max(p.moq, 1)} units of ${p.titleEn} for ${buyerProfile.businessName}. Please confirm lead time and bulk packaging.`
+      `We are interested in sourcing ${Math.max(p.moq, 1)} units of ${p.titleEn} for ${orgName}. Please confirm lead time and bulk packaging.`
     );
   }
 
@@ -363,14 +383,20 @@ export function BuyerApp(props: BuyerAppProps) {
         onInquiryCreated(localInquiry);
         setQuoteProduct(null);
         showNotice("ok", `Quotation request recorded for ${quoteProduct.artisanName}.`);
-        onNavigate("/buyer/quotations");
+        onNavigate(`${catalogBase}/quotations`);
         return;
       }
 
       const { inquiry } = await api.createInquiry({
         productId: quoteProduct.id,
-        buyerName: buyerProfile.contactPerson,
-        organization: buyerProfile.businessName,
+        buyerName:
+          buyerProfile.contactPerson && buyerProfile.contactPerson !== "Guest"
+            ? buyerProfile.contactPerson
+            : auth.user?.fullName || auth.user?.email || "Buyer",
+        organization:
+          buyerProfile.businessName && buyerProfile.businessName !== "Guest Buyer"
+            ? buyerProfile.businessName
+            : auth.user?.fullName || auth.user?.email || "KalaSetu Buyer",
         buyerType:
           buyerProfile.businessType === "exporter"
             ? "exporter"
@@ -386,7 +412,7 @@ export function BuyerApp(props: BuyerAppProps) {
       onInquiryCreated(inquiry);
       setQuoteProduct(null);
       showNotice("ok", `Quotation request sent to ${quoteProduct.artisanName}.`);
-      onNavigate("/buyer/quotations");
+      onNavigate(`${catalogBase}/quotations`);
     } catch (err) {
       setQuoteError(err instanceof Error ? err.message : "Could not send enquiry.");
     } finally {
@@ -620,11 +646,11 @@ export function BuyerApp(props: BuyerAppProps) {
       return;
     }
     const hasUnread = threadMessages.some((m) => m.senderRole === "seller" && m.read === false);
-    if (activeThreadArtisanId && hasUnread && auth.isAuthenticated && selectedRole === "buyer") {
+    if (activeThreadArtisanId && hasUnread && auth.isAuthenticated) {
       onMessagesRead?.(activeThreadArtisanId);
       api.markThreadRead(activeThreadArtisanId).catch(() => {});
     }
-  }, [route, activeThreadArtisanId, sortedThreadArtisans, threadMessages, auth.isAuthenticated, selectedRole, onMessagesRead]);
+  }, [route, activeThreadArtisanId, sortedThreadArtisans, threadMessages, auth.isAuthenticated, onMessagesRead]);
 
   useEffect(() => {
     if (route === "messages") {
@@ -756,6 +782,13 @@ export function BuyerApp(props: BuyerAppProps) {
                 aria-label="Loading account"
                 className="h-10 w-28 animate-pulse rounded-full bg-pb-mist border border-pb-border"
               />
+            ) : isSellerOrAdminBrowsing ? (
+              <UserProfileMenu
+                user={auth.user}
+                role={selectedRole}
+                onNavigate={onNavigate}
+                onLogout={onLogout}
+              />
             ) : auth.isAuthenticated || selectedRole === "buyer" ? (
               <ProfileDropdown
                 buyerProfile={buyerProfile}
@@ -841,9 +874,9 @@ export function BuyerApp(props: BuyerAppProps) {
           isHomeActive={route === "dashboard"}
           isArtisansActive={route === "artisans"}
           onOpenDrawer={() => setDrawerOpen(true)}
-          onGoHome={() => onNavigate("/buyer/dashboard")}
+          onGoHome={() => onNavigate(isSellerOrAdminBrowsing ? "/marketplace/explore" : "/buyer/dashboard")}
           onSelectCategory={(slug) => handleSelectCategory(slug)}
-          onOpenArtisans={() => onNavigate("/buyer/artisans")}
+          onOpenArtisans={() => onNavigate(`${catalogBase}/artisans`)}
         />
       )}
 
@@ -879,6 +912,8 @@ export function BuyerApp(props: BuyerAppProps) {
         quotationsCount={openQuotesCount}
         ordersCount={activeOrdersCount}
         savedCount={savedProducts.length}
+        basePath={catalogBase}
+        hideBuyerServices={isSellerOrAdminBrowsing}
         onNavigate={onNavigate}
         onSelectCategory={(slug, sub) => handleSelectCategory(slug, sub)}
       />
@@ -968,6 +1003,8 @@ export function BuyerApp(props: BuyerAppProps) {
                     key={p.id}
                     product={p}
                     saved={isProductSaved(p)}
+                    ownProduct={Boolean(p.isOwnProduct)}
+                    hideSave={isSellerOrAdminBrowsing}
                     onToggleSave={() => handleToggleSave(p)}
                     onOpen={() => openProduct(p.id)}
                     onQuote={() => openQuoteModal(p)}
@@ -990,7 +1027,7 @@ export function BuyerApp(props: BuyerAppProps) {
                 <PillButton
                   variant="zest"
                   size="sm"
-                  onClick={() => onNavigate("/buyer/quotations")}
+                  onClick={() => onNavigate(`${catalogBase}/quotations`)}
                 >
                   Review Quotations
                 </PillButton>
@@ -1185,6 +1222,8 @@ export function BuyerApp(props: BuyerAppProps) {
                     key={p.id}
                     product={p}
                     saved={isProductSaved(p)}
+                    ownProduct={Boolean(p.isOwnProduct)}
+                    hideSave={isSellerOrAdminBrowsing}
                     onToggleSave={() => handleToggleSave(p)}
                     onOpen={() => openProduct(p.id)}
                     onQuote={() => openQuoteModal(p)}
@@ -1247,18 +1286,20 @@ export function BuyerApp(props: BuyerAppProps) {
                         </h1>
                         <p className="text-sm text-pb-ink-muted">{activeProduct.titleHi}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSave(activeProduct)}
-                        className={`p-2.5 rounded-full border cursor-pointer shrink-0 transition-colors ${
-                          isProductSaved(activeProduct)
-                            ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
-                            : "bg-pb-paper border-pb-border text-pb-ink-muted hover:text-pb-ink"
-                        }`}
-                        aria-label="Save product"
-                      >
-                        <Heart className={`w-5 h-5 ${isProductSaved(activeProduct) ? "fill-current" : ""}`} />
-                      </button>
+                      {!activeProduct.isOwnProduct && !isSellerOrAdminBrowsing && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSave(activeProduct)}
+                          className={`p-2.5 rounded-full border cursor-pointer shrink-0 transition-colors ${
+                            isProductSaved(activeProduct)
+                              ? "bg-pb-zest border-pb-zest text-[#0c1a3d]"
+                              : "bg-pb-paper border-pb-border text-pb-ink-muted hover:text-pb-ink"
+                          }`}
+                          aria-label="Save product"
+                        >
+                          <Heart className={`w-5 h-5 ${isProductSaved(activeProduct) ? "fill-current" : ""}`} />
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-end justify-between gap-4 p-4 rounded-2xl bg-pb-mist border border-pb-border">
@@ -1312,24 +1353,30 @@ export function BuyerApp(props: BuyerAppProps) {
                       ))}
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                      <PillButton
-                        variant="zest"
-                        className="flex-1 justify-between"
-                        onClick={() => openQuoteModal(activeProduct)}
-                      >
-                        Request Bulk Quotation
-                      </PillButton>
-                      <PillButton
-                        variant="glass"
-                        onClick={() => {
-                          setActiveThreadArtisanId(activeProduct.artisanId);
-                          onNavigate("/buyer/messages");
-                        }}
-                      >
-                        Message Artisan
-                      </PillButton>
-                    </div>
+                    {activeProduct.isOwnProduct ? (
+                      <div className="rounded-2xl border border-pb-border bg-pb-mist px-4 py-3 text-sm font-semibold text-pb-ink">
+                        This is your own product
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                        <PillButton
+                          variant="zest"
+                          className="flex-1 justify-between"
+                          onClick={() => openQuoteModal(activeProduct)}
+                        >
+                          Request Bulk Quotation
+                        </PillButton>
+                        <PillButton
+                          variant="glass"
+                          onClick={() => {
+                            setActiveThreadArtisanId(activeProduct.artisanId);
+                            onNavigate(`${catalogBase}/messages`);
+                          }}
+                        >
+                          Message Artisan
+                        </PillButton>
+                      </div>
+                    )}
                   </div>
 
                   {/* Artisan Card */}
@@ -1916,6 +1963,8 @@ export function BuyerApp(props: BuyerAppProps) {
                       key={p.id}
                       product={p}
                       saved
+                      ownProduct={Boolean(p.isOwnProduct)}
+                      hideSave={isSellerOrAdminBrowsing}
                       onToggleSave={() => handleToggleSave(p)}
                       onOpen={() => openProduct(p.id)}
                       onQuote={() => openQuoteModal(p)}
@@ -2324,12 +2373,16 @@ export function BuyerApp(props: BuyerAppProps) {
 function ProductCard({
   product,
   saved,
+  ownProduct = false,
+  hideSave = false,
   onToggleSave,
   onOpen,
   onQuote,
 }: {
   product: CatalogProduct;
   saved: boolean;
+  ownProduct?: boolean;
+  hideSave?: boolean;
   onToggleSave: () => void;
   onOpen: () => void;
   onQuote: () => void;
@@ -2345,24 +2398,30 @@ function ProductCard({
           />
         </button>
 
-        {product.isFeatured && (
+        {ownProduct ? (
+          <span className="absolute left-3 top-3 rounded-full bg-pb-ink/90 text-pb-paper px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+            Your Product
+          </span>
+        ) : product.isFeatured ? (
           <span className="absolute left-3 top-3 rounded-full bg-pb-paper/90 backdrop-blur-sm border border-pb-border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-pb-ink">
             Featured
           </span>
-        )}
+        ) : null}
 
-        <button
-          type="button"
-          onClick={onToggleSave}
-          aria-label={saved ? "Remove from saved products" : "Save product"}
-          className={`absolute right-3 top-3 grid size-9 place-items-center rounded-full backdrop-blur-md border transition-colors cursor-pointer ${
-            saved
-              ? "bg-pb-zest text-[#0c1a3d] border-pb-zest"
-              : "bg-pb-paper/90 text-pb-ink border-pb-border hover:bg-pb-paper"
-          }`}
-        >
-          <Heart className={`size-4 ${saved ? "fill-current" : ""}`} />
-        </button>
+        {!ownProduct && !hideSave && (
+          <button
+            type="button"
+            onClick={onToggleSave}
+            aria-label={saved ? "Remove from saved products" : "Save product"}
+            className={`absolute right-3 top-3 grid size-9 place-items-center rounded-full backdrop-blur-md border transition-colors cursor-pointer ${
+              saved
+                ? "bg-pb-zest text-[#0c1a3d] border-pb-zest"
+                : "bg-pb-paper/90 text-pb-ink border-pb-border hover:bg-pb-paper"
+            }`}
+          >
+            <Heart className={`size-4 ${saved ? "fill-current" : ""}`} />
+          </button>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
@@ -2393,22 +2452,32 @@ function ProductCard({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          {ownProduct ? (
             <button
               type="button"
               onClick={onOpen}
-              className="h-9 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink transition-colors cursor-pointer"
+              className="w-full h-9 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink transition-colors cursor-pointer"
             >
               View Product
             </button>
-            <button
-              type="button"
-              onClick={onQuote}
-              className="h-9 rounded-full bg-pb-ink hover:bg-pb-zest text-pb-paper hover:text-[#0c1a3d] text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Request Quote
-            </button>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onOpen}
+                className="h-9 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink transition-colors cursor-pointer"
+              >
+                View Product
+              </button>
+              <button
+                type="button"
+                onClick={onQuote}
+                className="h-9 rounded-full bg-pb-ink hover:bg-pb-zest text-pb-paper hover:text-[#0c1a3d] text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Request Quote
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </article>

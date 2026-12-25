@@ -107,8 +107,21 @@ export function UserProfileMenu({
               <p className="truncate text-[11px] text-pb-ink-muted">{user.email}</p>
             )}
             <span className="mt-1 inline-block rounded-full bg-pb-zest/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-pb-ink">
-              {role}
+              {role === "seller" ? "Seller" : role === "buyer" ? "Buyer" : role === "admin" ? "Admin" : role}
             </span>
+            {(() => {
+              const otherRole =
+                role === "buyer" && user?.availableRoles?.includes("SELLER")
+                  ? "Seller"
+                  : role === "seller" && user?.availableRoles?.includes("BUYER")
+                    ? "Buyer"
+                    : null;
+              return otherRole ? (
+                <p className="mt-2 rounded-xl border border-pb-border bg-pb-paper px-2.5 py-1.5 text-[10px] leading-snug text-pb-ink-muted">
+                  You also have a {otherRole} account. Log out and sign in as {otherRole} to use it.
+                </p>
+              ) : null;
+            })()}
           </div>
 
           <div className="p-1.5 space-y-0.5">

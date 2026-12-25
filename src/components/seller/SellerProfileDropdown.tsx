@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   User,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.tsx";
 import { LANGUAGES } from "../../i18n/translations.ts";
 import type { Artisan, LanguageCode } from "../../types/index.ts";
 
@@ -36,6 +37,7 @@ export function SellerProfileDropdown({
   onOpenOrders,
   onLogout,
 }: SellerProfileDropdownProps) {
+  const { availableRoles } = useAuth();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -108,13 +110,20 @@ export function SellerProfileDropdown({
                   {artisan.name}
                 </p>
                 <p className="text-[11px] font-semibold text-pb-ink-muted">
-                  Artisan / Seller
+                  <span className="inline-block rounded-full bg-pb-zest/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-pb-ink">
+                    Seller
+                  </span>
                 </p>
-                <p className="truncate text-[11px] text-pb-ink-muted">
+                <p className="truncate text-[11px] text-pb-ink-muted mt-0.5">
                   {artisan.businessName || artisan.cluster}
                 </p>
               </div>
             </div>
+            {availableRoles.includes("BUYER") && (
+              <p className="mt-2.5 rounded-xl border border-pb-border bg-pb-paper px-2.5 py-1.5 text-[10px] leading-snug text-pb-ink-muted">
+                You also have a Buyer account. Log out and sign in as Buyer to use it.
+              </p>
+            )}
           </div>
 
           {/* Profile */}
@@ -152,6 +161,11 @@ export function SellerProfileDropdown({
               icon={<MessageSquare className="size-4" />}
               label="Messages"
               onClick={() => go(() => onNavigate("/seller/messages"))}
+            />
+            <MenuItem
+              icon={<ShoppingBag className="size-4" />}
+              label="My Sent Quotations"
+              onClick={() => go(() => onNavigate("/marketplace/quotations"))}
             />
             <MenuItem
               icon={<BarChart3 className="size-4" />}

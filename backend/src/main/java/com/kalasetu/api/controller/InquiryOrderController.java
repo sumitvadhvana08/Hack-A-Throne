@@ -38,9 +38,10 @@ public class InquiryOrderController {
     @GetMapping("/inquiries")
     public ResponseEntity<Map<String, Object>> listInquiries(
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestParam(required = false) String status
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String scope
     ) {
-        if ("SELLER".equals(principal.getRole())) {
+        if ("SELLER".equals(principal.getRole()) && !"sent".equalsIgnoreCase(scope)) {
             Artisan artisan = requireArtisan(principal);
             List<Map<String, Object>> list = inquiryOrderService.listInquiries(artisan.getId());
             if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status)) {
@@ -84,7 +85,8 @@ public class InquiryOrderController {
     ) {
         if ("SELLER".equals(principal.getRole())) {
             Artisan artisan = requireArtisan(principal);
-            return ResponseEntity.ok(inquiryOrderService.sellerRespond(artisan, id, body));
+            BuyerProfile buyer = requireBuyer(principal);
+            return ResponseEntity.ok(inquiryOrderService.respondByOwner(artisan, buyer, id, body));
         }
         BuyerProfile buyer = requireBuyer(principal);
         return ResponseEntity.ok(inquiryOrderService.buyerRespond(buyer, id, body));
@@ -92,9 +94,10 @@ public class InquiryOrderController {
 
     @GetMapping("/orders")
     public ResponseEntity<Map<String, Object>> listOrders(
-            @AuthenticationPrincipal UserPrincipal principal
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) String scope
     ) {
-        if ("SELLER".equals(principal.getRole())) {
+        if ("SELLER".equals(principal.getRole()) && !"sent".equalsIgnoreCase(scope)) {
             Artisan artisan = requireArtisan(principal);
             return ResponseEntity.ok(Map.of("orders", inquiryOrderService.listArtisanOrders(artisan.getId())));
         }

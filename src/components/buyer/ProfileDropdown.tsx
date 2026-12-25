@@ -122,13 +122,20 @@ export function ProfileDropdown({
                   {displayName}
                 </p>
                 <p className="text-[11px] font-semibold text-pb-ink-muted">
-                  Business Buyer
+                  <span className="inline-block rounded-full bg-pb-zest/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-pb-ink">
+                    Buyer
+                  </span>
                 </p>
-                <p className="truncate text-[11px] text-pb-ink-muted">
+                <p className="truncate text-[11px] text-pb-ink-muted mt-0.5">
                   {displaySub}
                 </p>
               </div>
             </div>
+            {authUser?.availableRoles?.includes("SELLER") && (
+              <p className="mt-2.5 rounded-xl border border-pb-border bg-pb-paper px-2.5 py-1.5 text-[10px] leading-snug text-pb-ink-muted">
+                You also have a Seller account. Log out and sign in as Seller to use it.
+              </p>
+            )}
           </div>
 
           {/* Account Links */}

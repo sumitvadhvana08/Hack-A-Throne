@@ -29,13 +29,13 @@ class GoogleAuthServiceTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private ProfileService profileService;
+    private RoleService roleService;
 
     private GoogleAuthService googleAuthService;
 
     @BeforeEach
     void setUp() {
-        googleAuthService = new GoogleAuthService(userRepository, profileService);
+        googleAuthService = new GoogleAuthService(userRepository, roleService);
     }
 
     private OAuth2User buildGoogleUser(String sub, String email, boolean verified, String name, String picture) {
@@ -84,14 +84,18 @@ class GoogleAuthServiceTest {
         when(userRepository.findByGoogleId("sub-2")).thenReturn(Optional.empty());
         when(userRepository.findByEmailIgnoreCase("meera@example.com")).thenReturn(Optional.of(existing));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roleService.hasRole(existing, UserRole.BUYER)).thenReturn(false);
 
-        User user = googleAuthService.authenticateGoogleUser(oAuth2User, UserRole.BUYER);
+        GoogleAuthService.GoogleAuthResult result = googleAuthService.authenticateGoogleUserWithRole(oAuth2User, UserRole.BUYER);
+        User user = result.user();
 
         assertEquals(AuthProvider.BOTH, user.getAuthProvider());
         assertEquals("sub-2", user.getGoogleId());
         assertEquals("Meera Devi", user.getFullName());
         assertEquals("https://img/m.png", user.getProfilePictureUrl());
         assertEquals(UserRole.SELLER, user.getRole());
+        assertEquals(UserRole.BUYER, result.activeRole());
+        org.mockito.Mockito.verify(roleService).addRole(existing, UserRole.BUYER);
     }
 
     @Test

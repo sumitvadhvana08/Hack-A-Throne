@@ -45,7 +45,9 @@ class EmailOtpServiceTest {
     @Mock
     private JwtService jwtService;
     @Mock
-    private ProfileService profileService;
+    private RoleService roleService;
+    @Mock
+    private RefreshTokenService refreshTokenService;
 
     private PasswordEncoder passwordEncoder;
     private AuthProperties authProperties;
@@ -62,7 +64,8 @@ class EmailOtpServiceTest {
                 jwtService,
                 passwordEncoder,
                 authProperties,
-                profileService
+                roleService,
+                refreshTokenService
         );
     }
 
@@ -140,7 +143,9 @@ class EmailOtpServiceTest {
                 .thenReturn(Optional.of(otp));
         when(userRepository.findByEmailIgnoreCase("user@example.com")).thenReturn(Optional.empty());
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
-        when(jwtService.generateAccessToken(savedUser)).thenReturn("jwt-token");
+        when(roleService.getRoles(savedUser)).thenReturn(java.util.Set.of(UserRole.SELLER));
+        when(jwtService.generateAccessToken(savedUser, UserRole.SELLER)).thenReturn("jwt-token");
+        when(refreshTokenService.issueRefreshToken(savedUser, UserRole.SELLER)).thenReturn("raw-refresh");
         when(jwtService.getExpirationMs()).thenReturn(3600000L);
 
         AuthResponse response = emailOtpService.verifyOtp(
@@ -150,7 +155,8 @@ class EmailOtpServiceTest {
         assertEquals("jwt-token", response.accessToken());
         assertTrue(otp.isVerified());
         assertTrue(otp.isUsed());
-        assertEquals(UserRole.SELLER, response.user().role());
+        assertEquals(UserRole.SELLER, response.user().activeRole());
+        verify(roleService).addRole(savedUser, UserRole.SELLER);
     }
 
     @Test
@@ -222,7 +228,9 @@ class EmailOtpServiceTest {
                 .thenReturn(Optional.of(otp));
         when(userRepository.findByEmailIgnoreCase("linked@example.com")).thenReturn(Optional.of(existingGoogle));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(jwtService.generateAccessToken(any())).thenReturn("jwt-linked");
+        when(roleService.getRoles(existingGoogle)).thenReturn(java.util.Set.of(UserRole.BUYER, UserRole.SELLER));
+        when(jwtService.generateAccessToken(any(), eq(UserRole.SELLER))).thenReturn("jwt-linked");
+        when(refreshTokenService.issueRefreshToken(any(), eq(UserRole.SELLER))).thenReturn("raw-refresh-2");
         when(jwtService.getExpirationMs()).thenReturn(3600000L);
 
         AuthResponse res = emailOtpService.verifyOtp(
@@ -231,6 +239,9 @@ class EmailOtpServiceTest {
 
         assertEquals(AuthProvider.BOTH, res.user().authProvider());
         assertEquals("Existing Name", res.user().fullName());
-        assertEquals(UserRole.BUYER, res.user().role());
+        assertEquals(UserRole.SELLER, res.user().activeRole());
+        assertTrue(res.user().availableRoles().contains(UserRole.BUYER));
+        assertTrue(res.user().availableRoles().contains(UserRole.SELLER));
+        verify(roleService).addRole(existingGoogle, UserRole.SELLER);
     }
 }

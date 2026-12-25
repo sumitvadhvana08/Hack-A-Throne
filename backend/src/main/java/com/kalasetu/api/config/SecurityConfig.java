@@ -78,6 +78,8 @@ public class SecurityConfig {
                                 "/api/auth/otp/verify",
                                 "/api/auth/otp/resend",
                                 "/api/auth/oauth2/exchange",
+                                "/api/auth/refresh",
+                                "/api/auth/logout",
                                 "/oauth2/**",
                                 "/login/oauth2/**"
                         ).permitAll()
