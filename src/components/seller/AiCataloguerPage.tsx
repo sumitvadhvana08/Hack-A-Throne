@@ -7,11 +7,13 @@ import type {
   CatalogOutput,
   CraftCategory,
   LanguageCode,
+  Product,
 } from "../../types/index.ts";
 import { VoiceButton } from "../VoiceButton.tsx";
 
 interface AiCataloguerPageProps {
   artisan: Artisan;
+  products?: Product[];
   language: LanguageCode;
   onCreateListing?: () => void;
 }
@@ -52,9 +54,11 @@ const CATEGORIES: Array<{ id: CraftCategory; label: string }> = [
 
 export function AiCataloguerPage({
   artisan,
+  products = [],
   language,
   onCreateListing,
 }: AiCataloguerPageProps) {
+  const [selectedProductId, setSelectedProductId] = useState("");
   const [inputLang, setInputLang] = useState<LanguageCode>(language);
   const [category, setCategory] = useState<CraftCategory>(artisan.craftFocus);
   const [transcript, setTranscript] = useState("");
@@ -213,6 +217,20 @@ export function AiCataloguerPage({
     }
   }
 
+  function handleSelectProduct(productId: string) {
+    setSelectedProductId(productId);
+    const chosen = products.find((p) => p.id === productId);
+    if (!chosen) return;
+    setCategory(chosen.category);
+    setTranscript(
+      chosen.voiceTranscript ||
+        chosen.descriptionEn ||
+        chosen.titleEn ||
+        ""
+    );
+    setErrorMsg(null);
+  }
+
   function handleCopy(key: string, value: string) {
     navigator.clipboard?.writeText(value).catch(() => {});
     setCopiedKey(key);
@@ -235,15 +253,6 @@ export function AiCataloguerPage({
             Speak or type in English, Hindi, or Gujarati to generate a structured, bilingual B2B marketplace listing with HSN code, highlights, and tags.
           </p>
         </div>
-        {onCreateListing && (
-          <button
-            type="button"
-            onClick={onCreateListing}
-            className="h-10 px-4 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer shrink-0"
-          >
-            Open Add Product Wizard
-          </button>
-        )}
       </div>
 
       {/* Main Split Workspace */}
@@ -253,6 +262,31 @@ export function AiCataloguerPage({
           onSubmit={handleGenerate}
           className="lg:col-span-5 seller-card p-6 space-y-5"
         >
+          {/* Select from My Products (matching Pricing Assistant) */}
+          {products.length > 0 && (
+            <div className="space-y-2">
+              <label
+                htmlFor="catalog-product-picker"
+                className="block text-xs font-bold uppercase tracking-wider text-pb-ink-muted"
+              >
+                Select from My Products
+              </label>
+              <select
+                id="catalog-product-picker"
+                value={selectedProductId}
+                onChange={(e) => handleSelectProduct(e.target.value)}
+                className="w-full h-11 px-4 rounded-full border border-pb-border bg-pb-paper text-sm font-medium text-pb-ink cursor-pointer focus:outline-none"
+              >
+                <option value="">Choose an existing product (optional)...</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.titleEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="space-y-2">
             <label className="block text-xs font-bold uppercase tracking-wider text-pb-ink-muted">
               Voice / Input Language
