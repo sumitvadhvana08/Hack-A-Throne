@@ -24,6 +24,50 @@ const API_BASE_URL = (
 
 const AI_TIMEOUT_MS = 45_000;
 
+function withCacheBust(url: string, stamp: number): string {
+  if (!url || url.startsWith("data:") || url.startsWith("blob:")) return url;
+  const resolved = resolveBackendAssetUrl(url);
+  const sep = resolved.includes("?") ? "&" : "?";
+  return `${resolved}${sep}t=${stamp}`;
+}
+
+export type ImageStyleOption = "STUDIO" | "LIFESTYLE" | "AUTO";
+
+export interface EnhancedImageVariant {
+  url: string;
+  method: "gemini_image" | "cloudflare_flux" | "ai_cutout" | "java_cutout" | "java_basic";
+  style: "STUDIO" | "LIFESTYLE";
+  aiGeneratedScene: boolean;
+  imageOrigin: "ai_generated_scene" | "ai_cutout" | "java_basic";
+}
+
+export interface EnhanceImageApiResult {
+  jobId: string;
+  primaryImage: EnhancedImageVariant;
+  galleryImages: EnhancedImageVariant[];
+  originalImageUrl: string;
+  sameProductVerified: boolean;
+  detectedProduct?: { type: string; category: string; confidence: number };
+  verification?: {
+    colorDistance: number;
+    silhouetteIoU: number;
+    hashDistance: number;
+    aspectOk: boolean;
+    passed: boolean;
+    judgeSkipped: boolean;
+    reason?: string;
+  };
+  warnings: string[];
+  notes: string[];
+  width: number;
+  height: number;
+  durationMs: number;
+  enhancedImageUrl: string;
+  method: "gemini_image" | "cloudflare_flux" | "java_cutout" | "java_basic";
+  backgroundRemoved: boolean;
+  colorAccuracyOk: boolean;
+}
+
 export function resolveBackendAssetUrl(url: string): string {
   if (!url) return url;
   if (url.startsWith("/uploads/")) return `${API_BASE_URL}${url}`;
@@ -72,14 +116,26 @@ async function requestMultipart<T>(
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const retryHeader = Number(res.headers.get("Retry-After"));
+      const retryBody = (data as { retryAfterSeconds?: number }).retryAfterSeconds;
       const err = new Error(
         (data as { message?: string; error?: string }).message ||
           (data as { error?: string }).error ||
           `Request failed (${res.status})`
-      ) as Error & { status?: number; code?: string; fieldErrors?: Record<string, string> };
+      ) as Error & {
+        status?: number;
+        code?: string;
+        fieldErrors?: Record<string, string>;
+        retryAfterSeconds?: number;
+      };
       err.status = res.status;
       err.code = (data as { code?: string }).code;
       err.fieldErrors = (data as { fieldErrors?: Record<string, string> }).fieldErrors;
+      if (typeof retryBody === "number" && Number.isFinite(retryBody) && retryBody > 0) {
+        err.retryAfterSeconds = Math.ceil(retryBody);
+      } else if (Number.isFinite(retryHeader) && retryHeader > 0) {
+        err.retryAfterSeconds = Math.ceil(retryHeader);
+      }
       throw err;
     }
     return data as T;
@@ -482,16 +538,24 @@ export const api = {
     backdrop?: BackdropStyle;
     aspectRatio?: "1:1" | "4:3" | "4:5";
     outputSize?: number;
+    imageStyle?: ImageStyleOption;
+    categoryHint?: CraftCategory;
     signal?: AbortSignal;
-  }) => {
+  }): Promise<EnhanceImageApiResult> => {
     const blob = await fetchToBlob(payload.image);
     const form = new FormData();
     form.append("image", blob, "product.jpg");
     form.append("backdrop", payload.backdrop || "white");
     form.append("aspectRatio", payload.aspectRatio || "1:1");
-    form.append("outputSize", String(payload.outputSize || 1024));
+    form.append("outputSize", String(payload.outputSize || 1600));
+    form.append("imageStyle", payload.imageStyle || "AUTO");
+    if (payload.categoryHint) {
+      form.append("categoryHint", payload.categoryHint);
+    }
     const raw = await requestMultipart<{
       jobId: string;
+      primaryImage?: EnhancedImageVariant;
+      galleryImages?: EnhancedImageVariant[];
       enhancedImageUrl: string;
       originalImageUrl: string;
       method: "gemini_image" | "cloudflare_flux" | "java_cutout" | "java_basic";
@@ -499,16 +563,54 @@ export const api = {
       colorAccuracyOk: boolean;
       sameProductVerified?: boolean;
       detectedProduct?: { type: string; category: string; confidence: number };
+      verification?: EnhanceImageApiResult["verification"];
       warnings?: string[];
       width: number;
       height: number;
       durationMs?: number;
       notes: string[];
-    }>("/api/ai/enhance-image", form, { signal: payload.signal });
+    }>("/api/ai/enhance-image", form, { signal: payload.signal, timeoutMs: 90_000 });
+    const stamp = Date.now();
+    const primaryUrl = withCacheBust(raw.primaryImage?.url || raw.enhancedImageUrl, stamp);
+    const fallbackOrigin: EnhancedImageVariant["imageOrigin"] =
+      raw.method === "gemini_image" || raw.method === "cloudflare_flux"
+        ? "ai_generated_scene"
+        : raw.method === "java_cutout"
+          ? "ai_cutout"
+          : "java_basic";
+    const primaryImage: EnhancedImageVariant = raw.primaryImage
+      ? {
+          ...raw.primaryImage,
+          url: primaryUrl,
+        }
+      : {
+          url: primaryUrl,
+          method: raw.method,
+          style: "STUDIO",
+          aiGeneratedScene: fallbackOrigin === "ai_generated_scene",
+          imageOrigin: fallbackOrigin,
+        };
+    const galleryImages: EnhancedImageVariant[] = (raw.galleryImages || []).map((img) => ({
+      ...img,
+      url: withCacheBust(img.url, stamp),
+    }));
     return {
-      ...raw,
-      enhancedImageUrl: resolveBackendAssetUrl(raw.enhancedImageUrl),
-      originalImageUrl: resolveBackendAssetUrl(raw.originalImageUrl),
+      jobId: raw.jobId,
+      primaryImage,
+      galleryImages,
+      originalImageUrl: withCacheBust(raw.originalImageUrl, stamp),
+      sameProductVerified: raw.sameProductVerified ?? true,
+      detectedProduct: raw.detectedProduct,
+      verification: raw.verification,
+      warnings: raw.warnings || [],
+      notes: raw.notes || [],
+      width: raw.width,
+      height: raw.height,
+      durationMs: raw.durationMs ?? 0,
+      enhancedImageUrl: withCacheBust(raw.enhancedImageUrl || primaryImage.url, stamp),
+      method: raw.method,
+      backgroundRemoved: raw.backgroundRemoved,
+      colorAccuracyOk: raw.colorAccuracyOk,
     };
   },
 

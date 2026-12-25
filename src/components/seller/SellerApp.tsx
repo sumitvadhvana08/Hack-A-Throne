@@ -3157,6 +3157,8 @@ export function SellerApp(props: SellerAppProps) {
               products={myProducts}
               language={language}
               onCreateListing={() => onOpenWizard(1)}
+              onProductUpdated={onProductUpdated}
+              onViewProducts={() => onNavigate("/seller/products")}
             />
           )}
 

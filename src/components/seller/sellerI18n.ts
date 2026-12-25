@@ -355,6 +355,38 @@ export interface SellerCopy {
     backdropStone: string;
     backdropLinen: string;
     backdropIce: string;
+    styleTitle: string;
+    styleStudio: string;
+    styleStudioSub: string;
+    styleLifestyle: string;
+    styleLifestyleSub: string;
+    styleAuto: string;
+    styleAutoSub: string;
+    enhanceBtnLabel: string;
+    progressUnderstanding: string;
+    progressSettingUp: string;
+    progressTaking: string;
+    progressChecking: string;
+    badgeAiStudio: string;
+    badgeAiScene: string;
+    badgeAiCutout: string;
+    badgeBasic: string;
+    checkSimilarity: string;
+    aiSceneSellerWarning: string;
+    lifestyleCaption: string;
+    lifestyleThumbLabel: string;
+    primaryThumbLabel: string;
+    addToGallery: string;
+    addedToGallery: string;
+    tryAgain: string;
+    useOriginal: string;
+    categoryMismatchPrompt: string;
+    switchBtn: string;
+    warnLowConfidence: string;
+    warnLifestyleRejected: string;
+    warnAiRejectedCutout: string;
+    rateLimitCountdown: string;
+    galleryNoteStep4: string;
     analyzePhoto: string;
     export1080: string;
     next: string;
@@ -794,6 +826,38 @@ export const SELLER_I18N: Record<LanguageCode, SellerCopy> = {
       backdropStone: "Soft Stone",
       backdropLinen: "Warm Linen",
       backdropIce: "Sky Ice",
+      styleTitle: "Photo Style",
+      styleStudio: "Clean studio photo",
+      styleStudioSub: "Plain backdrop for catalogs & GeM",
+      styleLifestyle: "Lifestyle scene",
+      styleLifestyleSub: "Real-world setting with light props",
+      styleAuto: "Let AI choose",
+      styleAutoSub: "Best studio + scene match",
+      enhanceBtnLabel: "Enhance Image with AI",
+      progressUnderstanding: "Understanding your product",
+      progressSettingUp: "Setting up the studio",
+      progressTaking: "Taking the photo",
+      progressChecking: "Checking it matches your product",
+      badgeAiStudio: "AI studio photo",
+      badgeAiScene: "AI scene photo",
+      badgeAiCutout: "AI studio cutout",
+      badgeBasic: "Basic enhancement",
+      checkSimilarity: "Check similarity",
+      aiSceneSellerWarning: "Make sure the product really looks like this.",
+      lifestyleCaption: "AI-generated scene, product shown as photographed",
+      lifestyleThumbLabel: "Lifestyle Scene",
+      primaryThumbLabel: "Studio Photo",
+      addToGallery: "Add to gallery",
+      addedToGallery: "Added to gallery",
+      tryAgain: "Try again",
+      useOriginal: "Use original photo",
+      categoryMismatchPrompt: "This looks like {{category}}. Switch category?",
+      switchBtn: "Switch",
+      warnLowConfidence: "We could not clearly spot the product. Place it in the center with good light and retake the photo.",
+      warnLifestyleRejected: "The lifestyle scene changed the product, so we kept only the clean studio photo.",
+      warnAiRejectedCutout: "AI changed the look of the product, so we kept the clean studio cutout instead.",
+      rateLimitCountdown: "Too many AI requests right now. Please try again in {{seconds}}s.",
+      galleryNoteStep4: "Studio photo is kept as the main listing & GeM image.",
       analyzePhoto: "AI Quality Check",
       export1080: "Export 1080px",
       next: "Next Step",
@@ -1231,6 +1295,38 @@ export const SELLER_I18N: Record<LanguageCode, SellerCopy> = {
       backdropStone: "सॉफ्ट स्टोन",
       backdropLinen: "वॉर्म लिनन",
       backdropIce: "स्काई आइस",
+      styleTitle: "फोटो स्टाइल",
+      styleStudio: "साफ स्टूडियो फोटो",
+      styleStudioSub: "कैटलॉग और GeM के लिए सादा बैकग्राउंड",
+      styleLifestyle: "लाइफस्टाइल सीन",
+      styleLifestyleSub: "असली उपयोग के माहौल में फोटो",
+      styleAuto: "AI को चुनने दें",
+      styleAutoSub: "सबसे बेहतर स्टूडियो और सीन",
+      enhanceBtnLabel: "AI से फोटो बेहतर करें",
+      progressUnderstanding: "आपके उत्पाद को समझ रहे हैं",
+      progressSettingUp: "स्टूडियो तैयार कर रहे हैं",
+      progressTaking: "फोटो ले रहे हैं",
+      progressChecking: "मिला रहे हैं कि उत्पाद वैसा ही दिखे",
+      badgeAiStudio: "AI स्टूडियो फोटो",
+      badgeAiScene: "AI सीन फोटो",
+      badgeAiCutout: "AI स्टूडियो कटआउट",
+      badgeBasic: "बेसिक सुधार",
+      checkSimilarity: "समानता जांचें",
+      aiSceneSellerWarning: "जांच लें कि आपका असली उत्पाद बिल्कुल ऐसा ही दिखता है।",
+      lifestyleCaption: "AI से तैयार दृश्य, उत्पाद वास्तविक फोटो जैसा दिखाया गया है",
+      lifestyleThumbLabel: "लाइफस्टाइल सीन",
+      primaryThumbLabel: "स्टूडियो फोटो",
+      addToGallery: "गैलरी में जोड़ें",
+      addedToGallery: "गैलरी में जोड़ा गया",
+      tryAgain: "फिर से कोशिश करें",
+      useOriginal: "मूल फोटो रखें",
+      categoryMismatchPrompt: "यह {{category}} जैसा दिखता है। क्या श्रेणी बदलें?",
+      switchBtn: "बदलें",
+      warnLowConfidence: "उत्पाद साफ दिखाई नहीं दिया। इसे बीच में अच्छी रोशनी में रखकर दोबारा फोटो लें।",
+      warnLifestyleRejected: "लाइफस्टाइल सीन ने उत्पाद का रूप बदल दिया था, इसलिए केवल साफ स्टूडियो फोटो रखी गई है।",
+      warnAiRejectedCutout: "AI ने उत्पाद का रूप बदल दिया था, इसलिए साफ स्टूडियो कटआउट रखा गया है।",
+      rateLimitCountdown: "अभी बहुत अधिक AI अनुरोध हो गए हैं। कृपया {{seconds}} सेकंड बाद फिर से कोशिश करें।",
+      galleryNoteStep4: "स्टूडियो फोटो मुख्य लिस्टिंग और GeM इमेज के रूप में रहेगी।",
       analyzePhoto: "AI फोटो जांच",
       export1080: "1080px डाउनलोड",
       next: "अगला चरण",
@@ -1668,6 +1764,38 @@ export const SELLER_I18N: Record<LanguageCode, SellerCopy> = {
       backdropStone: "સોફ્ટ સ્ટોન",
       backdropLinen: "વોર્મ લિનન",
       backdropIce: "સ્કાય આઇસ",
+      styleTitle: "ફોટો સ્ટાઇલ",
+      styleStudio: "સાફ સ્ટુડિયો ફોટો",
+      styleStudioSub: "કેટલોગ અને GeM માટે સાદું બેકગ્રાઉન્ડ",
+      styleLifestyle: "લાઇફસ્ટાઇલ સીન",
+      styleLifestyleSub: "વાસ્તવિક ઉપયોગના વાતાવરણમાં ફોટો",
+      styleAuto: "AI ને પસંદ કરવા દો",
+      styleAutoSub: "શ્રેષ્ઠ સ્ટુડિયો અને સીન",
+      enhanceBtnLabel: "AI થી ફોટો સારો બનાવો",
+      progressUnderstanding: "તમારા ઉત્પાદનને સમજી રહ્યા છીએ",
+      progressSettingUp: "સ્ટુડિયો તૈયાર કરી રહ્યા છીએ",
+      progressTaking: "ફોટો પાડી રહ્યા છીએ",
+      progressChecking: "ખાતરી કરી રહ્યા છીએ કે ઉત્પાદન એ જ છે",
+      badgeAiStudio: "AI સ્ટુડિયો ફોટો",
+      badgeAiScene: "AI સીન ફોટો",
+      badgeAiCutout: "AI સ્ટુડિયો કટઆઉટ",
+      badgeBasic: "બેઝિક સુધારો",
+      checkSimilarity: "સમાનતા ચકાસો",
+      aiSceneSellerWarning: "ખાતરી કરો કે તમારું અસલ ઉત્પાદન આના જેવું જ દેખાય છે.",
+      lifestyleCaption: "AI થી બનાવેલ દૃશ્ય, ઉત્પાદન અસલ ફોટા મુજબ બતાવાયું છે",
+      lifestyleThumbLabel: "લાઇફસ્ટાઇલ સીન",
+      primaryThumbLabel: "સ્ટુડિયો ફોટો",
+      addToGallery: "ગેલેરીમાં ઉમેરો",
+      addedToGallery: "ગેલેરીમાં ઉમેરાયું",
+      tryAgain: "ફરી પ્રયાસ કરો",
+      useOriginal: "મૂળ ફોટો રાખો",
+      categoryMismatchPrompt: "આ {{category}} જેવું લાગે છે. શ્રેણી બદલવી છે?",
+      switchBtn: "બદલો",
+      warnLowConfidence: "ઉત્પાદન સ્પષ્ટ દેખાયું નથી. તેને વચ્ચે સારા પ્રકાશમાં રાખીને ફરી ફોટો લો.",
+      warnLifestyleRejected: "લાઇફસ્ટાઇલ સીનથી ઉત્પાદન બદલાઈ ગયું હતું, એટલે માત્ર સાફ સ્ટુડિયો ફોટો રાખવામાં આવ્યો છે.",
+      warnAiRejectedCutout: "AI થી ઉત્પાદન બદલાઈ ગયું હતું, એટલે સાફ સ્ટુડિયો કટઆઉટ રાખવામાં આવ્યો છે.",
+      rateLimitCountdown: "અત્યારે વધુ AI વિનંતીઓ થઈ છે. કૃપા કરીને {{seconds}} સેકન્ડ પછી ફરી પ્રયાસ કરો.",
+      galleryNoteStep4: "સ્ટુડિયો ફોટો મુખ્ય લિસ્ટિંગ અને GeM ઇમેજ તરીકે રહેશે.",
       analyzePhoto: "AI ફોટો તપાસ",
       export1080: "1080px ડાઉનલોડ",
       next: "આગળ વધો",

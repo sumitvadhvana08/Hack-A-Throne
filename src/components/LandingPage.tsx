@@ -151,10 +151,15 @@ export function LandingPage({
   const isAuthenticated = auth.isAuthenticated || effectiveRole === "seller" || effectiveRole === "buyer" || effectiveRole === "admin";
   const isAuthLoading = auth.isLoading;
 
+  const marketPath = (sub: string) =>
+    effectiveRole === "seller" || effectiveRole === "admin"
+      ? `/marketplace/${sub}`
+      : `/buyer/${sub}`;
+
   const handleExploreMarketplace = () => {
     if (isAuthLoading) return;
     if (isAuthenticated) {
-      onNavigate(effectiveRole === "buyer" ? "/buyer/explore" : "/marketplace/explore");
+      onNavigate(marketPath("explore"));
       return;
     }
     openAuthModal("login", "buyer");
@@ -868,7 +873,7 @@ export function LandingPage({
         <div className="flex w-full flex-col">
           <nav
             aria-label="Primary"
-            className={`pallet-glass relative flex w-full items-center justify-between gap-4 border-x-0 border-t-0 px-4 py-2.5 transition-shadow duration-300 md:px-8 ${
+            className={`pallet-glass relative flex w-full items-center justify-between gap-3 border-x-0 border-t-0 px-3 py-1.5 transition-shadow duration-300 md:px-5 ${
               isScrolled ? "shadow-float" : "shadow-card"
             }`}
           >
@@ -876,13 +881,13 @@ export function LandingPage({
               href="#hero"
               onClick={(e) => handleNavClick(e, "#hero")}
               aria-label="KalaSetu home"
-              className="inline-flex items-center gap-2 rounded-full"
+              className="inline-flex items-center gap-1.5 rounded-full py-0.5 pr-1"
             >
-              <BrandMark className="size-8" />
-              <span className="text-lg font-bold tracking-tight text-pb-ink">KalaSetu</span>
+              <BrandMark className="size-7" />
+              <span className="text-base font-bold tracking-tight text-pb-ink">KalaSetu</span>
             </a>
 
-            <ul className="hidden items-center gap-1 md:flex">
+            <ul className="hidden items-center gap-0.5 md:flex">
               {NAV_LINKS.map((link) => {
                 const isActive = activeSection === link.href.slice(1);
                 return (
@@ -891,7 +896,7 @@ export function LandingPage({
                       href={link.href}
                       onClick={(e) => handleNavClick(e, link.href)}
                       aria-current={isActive ? "location" : undefined}
-                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-all duration-200 ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium transition-all duration-200 ${
                         isActive
                           ? "landing-nav-active"
                           : "text-pb-ink-muted hover:bg-pb-paper hover:text-pb-ink"
@@ -910,12 +915,12 @@ export function LandingPage({
               })}
             </ul>
 
-            <div className="flex items-center gap-2">
-              <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <div className="flex items-center gap-1.5">
+              <ThemeToggle theme={theme} onToggle={onToggleTheme} className="!size-8" />
               {isAuthLoading ? (
                 <div
                   aria-label="Loading account"
-                  className="h-10 w-28 animate-pulse rounded-full bg-pb-mist border border-pb-border"
+                  className="h-8 w-24 animate-pulse rounded-full bg-pb-mist border border-pb-border"
                 />
               ) : isAuthenticated ? (
                 <UserProfileMenu
@@ -929,7 +934,7 @@ export function LandingPage({
                   <PillButton
                     variant="glass"
                     size="sm"
-                    className="hidden sm:inline-flex"
+                    className="hidden sm:inline-flex !py-1 !pl-3.5 !pr-1 !text-xs"
                     onClick={() => openAuthModal("login", null)}
                   >
                     Log in
@@ -937,7 +942,7 @@ export function LandingPage({
                   <PillButton
                     variant="ink"
                     size="sm"
-                    className="hidden sm:inline-flex"
+                    className="hidden sm:inline-flex !py-1 !pl-3.5 !pr-1 !text-xs"
                     onClick={() => openAuthModal("register", null)}
                   >
                     Sign up
@@ -950,9 +955,9 @@ export function LandingPage({
                 aria-controls="mobile-menu"
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 onClick={() => setMenuOpen((o) => !o)}
-                className="landing-mobile-trigger grid size-10 place-items-center rounded-full md:hidden cursor-pointer"
+                className="landing-mobile-trigger grid size-8 place-items-center rounded-full md:hidden cursor-pointer"
               >
-                {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+                {menuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
               </button>
             </div>
 
@@ -1186,7 +1191,7 @@ export function LandingPage({
                 <li
                   key={art.id}
                   data-market-card
-                  onClick={() => onNavigate("/buyer/explore")}
+                  onClick={() => onNavigate(marketPath("explore"))}
                   className="relative overflow-hidden rounded-[1.75rem] shadow-card will-change-transform md:h-[78%] md:flex-1 cursor-pointer"
                 >
                   <img
@@ -1234,7 +1239,7 @@ export function LandingPage({
                 </div>
                 <PillButton
                   variant="zest"
-                  onClick={() => onNavigate("/buyer/explore")}
+                  onClick={() => onNavigate(marketPath("explore"))}
                 >
                   Explore &amp; Source
                 </PillButton>
@@ -1319,7 +1324,9 @@ export function LandingPage({
                   <PillButton
                     variant={plan.popular ? "zest" : "ink"}
                     className="mt-auto w-full justify-between"
-                    onClick={() => onNavigate(plan.route)}
+                    onClick={() =>
+                      onNavigate(plan.route === "/buyer/explore" ? marketPath("explore") : plan.route)
+                    }
                   >
                     {plan.cta}
                   </PillButton>
@@ -1415,7 +1422,7 @@ export function LandingPage({
                 </span>
                 <button
                   type="button"
-                  onClick={() => onNavigate("/buyer/explore")}
+                  onClick={() => onNavigate(marketPath("explore"))}
                   aria-label="Browse the archive"
                   className="grid size-14 shrink-0 place-items-center rounded-full bg-[#0c1a3d] text-white transition-transform duration-300 hover:rotate-45 hover:scale-105 cursor-pointer"
                 >
@@ -1464,7 +1471,7 @@ export function LandingPage({
               <li
                 key={`${card.title}-${i}`}
                 data-mp-card
-                onClick={() => onNavigate("/buyer/explore")}
+                onClick={() => onNavigate(marketPath("explore"))}
                 className="landing-gallery-card flex w-full flex-col gap-4 rounded-[1.75rem] p-3 shadow-float will-change-transform lg:w-[min(30rem,38vw)] cursor-pointer"
               >
                 <div className="relative aspect-[4/3] overflow-hidden rounded-[1.25rem]">
@@ -1546,7 +1553,7 @@ export function LandingPage({
               <p className="max-w-md text-pretty text-lg leading-relaxed text-pb-ink-muted">
                 Discover master artisans, request custom wholesale batches, and build lasting partnerships with craft clusters.
               </p>
-              <PillButton variant="tangerine" onClick={() => onNavigate("/buyer/artisans")}>
+              <PillButton variant="tangerine" onClick={() => onNavigate(marketPath("artisans"))}>
                 Explore Artisan Directory
               </PillButton>
             </div>
@@ -1624,12 +1631,12 @@ export function LandingPage({
               <h4 className="mb-4 text-sm font-bold uppercase tracking-wider text-pb-ink">Marketplace</h4>
               <ul className="flex flex-col gap-2.5 text-sm text-pb-ink-muted">
                 <li>
-                  <button type="button" onClick={() => onNavigate("/buyer/explore")} className="hover:text-pb-ink cursor-pointer">
+                  <button type="button" onClick={() => onNavigate(marketPath("explore"))} className="hover:text-pb-ink cursor-pointer">
                     Browse crafts
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => onNavigate("/buyer/artisans")} className="hover:text-pb-ink cursor-pointer">
+                  <button type="button" onClick={() => onNavigate(marketPath("artisans"))} className="hover:text-pb-ink cursor-pointer">
                     Artisan directory
                   </button>
                 </li>

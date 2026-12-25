@@ -2,9 +2,10 @@ import { BrandMark } from "../ui/BrandMark.tsx";
 
 interface BuyerFooterProps {
   onNavigate: (path: string) => void;
+  basePath?: "/buyer" | "/marketplace";
 }
 
-export function BuyerFooter({ onNavigate }: BuyerFooterProps) {
+export function BuyerFooter({ onNavigate, basePath = "/buyer" }: BuyerFooterProps) {
   return (
     <footer className="mt-12 w-full bg-[#0c1a3d] text-white relative overflow-hidden">
       {/* Subtle handcrafted diamond line accent motif */}
@@ -23,7 +24,7 @@ export function BuyerFooter({ onNavigate }: BuyerFooterProps) {
           <div className="space-y-4">
             <button
               type="button"
-              onClick={() => onNavigate("/buyer/dashboard")}
+              onClick={() => onNavigate(basePath === "/marketplace" ? "/marketplace/explore" : "/buyer/dashboard")}
               className="inline-flex items-center gap-2.5 cursor-pointer"
             >
               <BrandMark className="size-9" />
@@ -55,10 +56,10 @@ export function BuyerFooter({ onNavigate }: BuyerFooterProps) {
               Marketplace
             </h3>
             <ul className="space-y-2.5 text-sm text-white/75">
-              <FooterLink label="Explore Marketplace" onClick={() => onNavigate("/buyer/explore")} />
-              <FooterLink label="All Categories" onClick={() => onNavigate("/buyer/categories")} />
-              <FooterLink label="Featured Products" onClick={() => onNavigate("/buyer/explore")} />
-              <FooterLink label="Discover Artisans" onClick={() => onNavigate("/buyer/artisans")} />
+              <FooterLink label="Explore Marketplace" onClick={() => onNavigate(`${basePath}/explore`)} />
+              <FooterLink label="All Categories" onClick={() => onNavigate(`${basePath}/categories`)} />
+              <FooterLink label="Featured Products" onClick={() => onNavigate(`${basePath}/explore`)} />
+              <FooterLink label="Discover Artisans" onClick={() => onNavigate(`${basePath}/artisans`)} />
             </ul>
           </div>
 
@@ -68,10 +69,10 @@ export function BuyerFooter({ onNavigate }: BuyerFooterProps) {
               Buyer Services
             </h3>
             <ul className="space-y-2.5 text-sm text-white/75">
-              <FooterLink label="My Orders" onClick={() => onNavigate("/buyer/orders")} />
-              <FooterLink label="My Quotations" onClick={() => onNavigate("/buyer/quotations")} />
-              <FooterLink label="Saved Products" onClick={() => onNavigate("/buyer/saved")} />
-              <FooterLink label="Messages" onClick={() => onNavigate("/buyer/messages")} />
+              <FooterLink label="My Orders" onClick={() => onNavigate(`${basePath}/orders`)} />
+              <FooterLink label="My Quotations" onClick={() => onNavigate(`${basePath}/quotations`)} />
+              <FooterLink label="Saved Products" onClick={() => onNavigate(`${basePath}/saved`)} />
+              <FooterLink label="Messages" onClick={() => onNavigate(`${basePath}/messages`)} />
             </ul>
           </div>
 
@@ -82,9 +83,9 @@ export function BuyerFooter({ onNavigate }: BuyerFooterProps) {
             </h3>
             <ul className="space-y-2.5 text-sm text-white/75">
               <FooterLink label="About KalaSetu" onClick={() => onNavigate("/")} />
-              <FooterLink label="Contact Us" onClick={() => onNavigate("/buyer/messages")} />
-              <FooterLink label="Help Center" onClick={() => onNavigate("/buyer/settings")} />
-              <FooterLink label="FAQs" onClick={() => onNavigate("/buyer/categories")} />
+              <FooterLink label="Contact Us" onClick={() => onNavigate(`${basePath}/messages`)} />
+              <FooterLink label="Help Center" onClick={() => onNavigate(`${basePath}/settings`)} />
+              <FooterLink label="FAQs" onClick={() => onNavigate(`${basePath}/categories`)} />
             </ul>
           </div>
         </div>

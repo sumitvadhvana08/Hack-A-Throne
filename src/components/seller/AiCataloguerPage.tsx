@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Loader2, Mic, Sparkles, Square } from "lucide-react";
+import { Check, Copy, Loader2, Mic, Package, Save, Sparkles, Square } from "lucide-react";
 import { LANGUAGES } from "../../i18n/translations.ts";
 import { api } from "../../lib/api.ts";
 import type {
@@ -16,6 +16,8 @@ interface AiCataloguerPageProps {
   products?: Product[];
   language: LanguageCode;
   onCreateListing?: () => void;
+  onProductUpdated?: (product: Product) => void;
+  onViewProducts?: () => void;
 }
 
 type SpeechRecognitionInstance = {
@@ -50,7 +52,8 @@ export function AiCataloguerPage({
   artisan,
   products = [],
   language,
-  onCreateListing,
+  onProductUpdated,
+  onViewProducts,
 }: AiCataloguerPageProps) {
   const [selectedProductId, setSelectedProductId] = useState("");
   const [inputLang, setInputLang] = useState<LanguageCode>(language);
@@ -59,9 +62,17 @@ export function AiCataloguerPage({
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<CatalogOutput | null>(null);
+  const [bulletsEnText, setBulletsEnText] = useState("");
+  const [bulletsHiText, setBulletsHiText] = useState("");
+  const [tagsText, setTagsText] = useState("");
+  const [materialsText, setMaterialsText] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const selectedProduct = products.find((p) => p.id === selectedProductId) || null;
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -195,13 +206,20 @@ export function AiCataloguerPage({
       return;
     }
     setErrorMsg(null);
+    setSuccessMsg(null);
     setGenerating(true);
     try {
       const { catalog: out } = await api.generateCatalog({
         transcript: text,
         sourceLanguage: inputLang,
+        category,
       });
       setCatalog(out);
+      setCategory(out.category);
+      setBulletsEnText((out.bulletsEn || []).join("\n"));
+      setBulletsHiText((out.bulletsHi || []).join("\n"));
+      setTagsText((out.tags || []).join(", "));
+      setMaterialsText((out.materials || []).join(", "));
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not generate AI catalogue."
@@ -213,6 +231,8 @@ export function AiCataloguerPage({
 
   function handleSelectProduct(productId: string) {
     setSelectedProductId(productId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
     const chosen = products.find((p) => p.id === productId);
     if (!chosen) return;
     setCategory(chosen.category);
@@ -222,7 +242,96 @@ export function AiCataloguerPage({
         chosen.titleEn ||
         ""
     );
+    setCatalog({
+      titleEn: chosen.titleEn || "",
+      titleHi: chosen.titleHi || "",
+      descriptionEn: chosen.descriptionEn || "",
+      descriptionHi: chosen.descriptionHi || "",
+      bulletsEn: chosen.bulletsEn || [],
+      bulletsHi: chosen.bulletsHi || [],
+      tags: chosen.tags || [],
+      materials: chosen.materials || [],
+      category: chosen.category,
+      hsnCode: chosen.hsnCode || "",
+      gemCategory: chosen.gemCategory || "",
+      detectedLanguage: chosen.sourceLanguage || inputLang,
+      artisanConfirmText: chosen.titleEn || "",
+    });
+    setBulletsEnText((chosen.bulletsEn || []).join("\n"));
+    setBulletsHiText((chosen.bulletsHi || []).join("\n"));
+    setTagsText((chosen.tags || []).join(", "));
+    setMaterialsText((chosen.materials || []).join(", "));
+  }
+
+  function updateCatalogField<K extends keyof CatalogOutput>(
+    field: K,
+    value: CatalogOutput[K]
+  ) {
+    setCatalog((prev) => (prev ? { ...prev, [field]: value } : prev));
+    setSuccessMsg(null);
+  }
+
+  async function handleSaveToProduct() {
+    if (!selectedProductId) {
+      setErrorMsg("Please select a product first so changes can be saved directly to it.");
+      return;
+    }
+    if (!catalog) {
+      setErrorMsg("Generate or load a catalogue first.");
+      return;
+    }
+    const cleanTitleEn = catalog.titleEn.trim();
+    if (!cleanTitleEn) {
+      setErrorMsg("English product title is required before saving.");
+      return;
+    }
+
     setErrorMsg(null);
+    setSuccessMsg(null);
+    setSaving(true);
+    try {
+      const bulletsEn = bulletsEnText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const bulletsHi = bulletsHiText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const tags = tagsText
+        .split(",")
+        .map((t) => t.trim().replace(/^#/, ""))
+        .filter(Boolean);
+      const materials = materialsText
+        .split(",")
+        .map((m) => m.trim())
+        .filter(Boolean);
+
+      const { product: updated } = await api.updateProduct(selectedProductId, {
+        titleEn: cleanTitleEn,
+        titleHi: catalog.titleHi.trim() || cleanTitleEn,
+        descriptionEn: catalog.descriptionEn.trim(),
+        descriptionHi: catalog.descriptionHi.trim(),
+        bulletsEn,
+        bulletsHi: bulletsHi.length ? bulletsHi : bulletsEn,
+        tags,
+        materials,
+        category,
+        hsnCode: catalog.hsnCode.trim(),
+        gemCategory: catalog.gemCategory.trim(),
+        voiceTranscript: transcript.trim(),
+        sourceLanguage: inputLang,
+      });
+
+      onProductUpdated?.(updated);
+      setSuccessMsg(`Saved directly to "${updated.titleEn}". No copy-paste needed!`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not save changes to the product."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleCopy(key: string, value: string) {
@@ -437,78 +546,209 @@ export function AiCataloguerPage({
             </div>
           ) : (
             <div className="space-y-5">
-              {/* Titles */}
+              {/* Direct Save Bar */}
+              <div className="rounded-2xl border border-pb-border bg-pb-mist/60 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-pb-ink">
+                      {selectedProduct
+                        ? `Editing: ${selectedProduct.titleEn}`
+                        : "Apply directly to a product"}
+                    </p>
+                    <p className="text-[11px] text-pb-ink-muted">
+                      Edit any field below and save straight to your product listing — no copy-paste required.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveToProduct}
+                    disabled={saving || !selectedProductId}
+                    className="seller-btn-primary h-10 px-5 rounded-full text-xs inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-55 disabled:cursor-not-allowed"
+                  >
+                    {saving ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="size-3.5" />
+                        <span>Save to Product</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {!selectedProductId && products.length > 0 && (
+                  <select
+                    aria-label="Choose product to update"
+                    value={selectedProductId}
+                    onChange={(e) => {
+                      setSelectedProductId(e.target.value);
+                      setErrorMsg(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="w-full h-10 px-4 rounded-full border border-pb-border bg-pb-paper text-xs font-medium text-pb-ink cursor-pointer focus:outline-none"
+                  >
+                    <option value="">Select the product to save these changes to...</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.titleEn}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {successMsg && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-pb-ink flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      {successMsg}
+                    </span>
+                    {onViewProducts && (
+                      <button
+                        type="button"
+                        onClick={onViewProducts}
+                        className="inline-flex items-center gap-1 rounded-full bg-pb-paper border border-pb-border px-3 py-1 text-[11px] font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
+                      >
+                        <Package className="size-3" />
+                        View in My Products
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Titles (directly editable) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <OutputField
+                <EditableOutputField
                   label="Buyer Title (English)"
                   value={catalog.titleEn}
+                  onChange={(v) => updateCatalogField("titleEn", v)}
                   copied={copiedKey === "titleEn"}
                   onCopy={() => handleCopy("titleEn", catalog.titleEn)}
                 />
-                <OutputField
+                <EditableOutputField
                   label="Title (Hindi)"
                   value={catalog.titleHi}
+                  onChange={(v) => updateCatalogField("titleHi", v)}
                   copied={copiedKey === "titleHi"}
                   onCopy={() => handleCopy("titleHi", catalog.titleHi)}
                 />
               </div>
 
-              {/* Descriptions */}
-              <OutputField
+              {/* Descriptions (directly editable) */}
+              <EditableOutputField
                 label="Description (English)"
                 value={catalog.descriptionEn}
+                onChange={(v) => updateCatalogField("descriptionEn", v)}
+                multiline
+                rows={4}
                 copied={copiedKey === "descEn"}
                 onCopy={() => handleCopy("descEn", catalog.descriptionEn)}
               />
-              <OutputField
+              <EditableOutputField
                 label="Description (Hindi)"
                 value={catalog.descriptionHi}
+                onChange={(v) => updateCatalogField("descriptionHi", v)}
+                multiline
+                rows={4}
                 copied={copiedKey === "descHi"}
                 onCopy={() => handleCopy("descHi", catalog.descriptionHi)}
               />
 
-              {/* Key Highlights */}
-              {catalog.bulletsEn?.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
-                    Key Highlights
-                  </p>
-                  <ul className="space-y-1.5 rounded-2xl bg-pb-mist/60 border border-pb-border p-4 text-sm text-pb-ink">
-                    {catalog.bulletsEn.map((b, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <Check className="size-4 text-pb-ink shrink-0 mt-0.5" />
-                        <span>{b}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Compliance & Meta */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                <MetaPill label="HSN Code" value={catalog.hsnCode} mono />
-                <MetaPill label="GeM Category" value={catalog.gemCategory} />
-                <MetaPill label="Category" value={catalog.category} />
+              {/* Key Highlights (directly editable, one per line) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <EditableOutputField
+                  label="Key Highlights (English, one per line)"
+                  value={bulletsEnText}
+                  onChange={setBulletsEnText}
+                  multiline
+                  rows={4}
+                  placeholder="Handcrafted by skilled artisans..."
+                  copied={copiedKey === "bulletsEn"}
+                  onCopy={() => handleCopy("bulletsEn", bulletsEnText)}
+                />
+                <EditableOutputField
+                  label="Key Highlights (Hindi, one per line)"
+                  value={bulletsHiText}
+                  onChange={setBulletsHiText}
+                  multiline
+                  rows={4}
+                  placeholder="कुशल कारीगरों द्वारा हस्तनिर्मित..."
+                  copied={copiedKey === "bulletsHi"}
+                  onCopy={() => handleCopy("bulletsHi", bulletsHiText)}
+                />
               </div>
 
-              {/* Tags */}
-              {catalog.tags?.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
-                    Search Tags
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {catalog.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full border border-pb-border bg-pb-mist px-3 py-1 text-xs font-medium text-pb-ink"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
+              {/* Compliance & Meta (directly editable) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="rounded-2xl border border-pb-border bg-pb-mist/50 p-3 space-y-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-pb-ink-muted">
+                    HSN Code
+                  </label>
+                  <input
+                    type="text"
+                    value={catalog.hsnCode}
+                    onChange={(e) => updateCatalogField("hsnCode", e.target.value)}
+                    className="w-full rounded-lg border border-pb-border bg-pb-paper px-2.5 py-1.5 font-mono text-xs font-semibold text-pb-ink focus:outline-none focus:border-pb-ink"
+                  />
                 </div>
-              )}
+                <div className="rounded-2xl border border-pb-border bg-pb-mist/50 p-3 space-y-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-pb-ink-muted">
+                    GeM Category
+                  </label>
+                  <input
+                    type="text"
+                    value={catalog.gemCategory}
+                    onChange={(e) => updateCatalogField("gemCategory", e.target.value)}
+                    className="w-full rounded-lg border border-pb-border bg-pb-paper px-2.5 py-1.5 text-xs font-semibold text-pb-ink focus:outline-none focus:border-pb-ink"
+                  />
+                </div>
+                <div className="rounded-2xl border border-pb-border bg-pb-mist/50 p-3 space-y-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-pb-ink-muted">
+                    Category
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => {
+                      const next = e.target.value as CraftCategory;
+                      setCategory(next);
+                      updateCatalogField("category", next);
+                    }}
+                    className="w-full rounded-lg border border-pb-border bg-pb-paper px-2 py-1.5 text-xs font-semibold text-pb-ink focus:outline-none focus:border-pb-ink cursor-pointer"
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Materials & Tags (directly editable) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <EditableOutputField
+                  label="Materials (comma separated)"
+                  value={materialsText}
+                  onChange={setMaterialsText}
+                  placeholder="cotton, natural dye"
+                  copied={copiedKey === "materials"}
+                  onCopy={() => handleCopy("materials", materialsText)}
+                />
+                <EditableOutputField
+                  label="Search Tags (comma separated)"
+                  value={tagsText}
+                  onChange={setTagsText}
+                  placeholder="handloom, saree, handmade"
+                  copied={copiedKey === "tags"}
+                  onCopy={() => handleCopy("tags", tagsText)}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -517,19 +757,27 @@ export function AiCataloguerPage({
   );
 }
 
-function OutputField({
+function EditableOutputField({
   label,
   value,
+  onChange,
   copied,
   onCopy,
+  multiline = false,
+  rows = 3,
+  placeholder,
 }: {
   label: string;
   value: string;
+  onChange: (next: string) => void;
   copied: boolean;
   onCopy: () => void;
+  multiline?: boolean;
+  rows?: number;
+  placeholder?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-pb-border bg-pb-mist/50 p-4 space-y-1.5">
+    <div className="rounded-2xl border border-pb-border bg-pb-mist/50 p-4 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-pb-ink-muted">
           {label}
@@ -543,28 +791,23 @@ function OutputField({
           <span>{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <p className="text-sm text-pb-ink leading-relaxed">{value}</p>
-    </div>
-  );
-}
-
-function MetaPill({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="rounded-2xl border border-pb-border bg-pb-mist/50 p-3">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-pb-ink-muted">
-        {label}
-      </p>
-      <p className={`text-xs font-semibold text-pb-ink mt-0.5 ${mono ? "font-mono" : ""}`}>
-        {value}
-      </p>
+      {multiline ? (
+        <textarea
+          rows={rows}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full rounded-xl border border-pb-border bg-pb-paper px-3 py-2 text-sm text-pb-ink leading-relaxed focus:outline-none focus:border-pb-ink"
+        />
+      ) : (
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full rounded-xl border border-pb-border bg-pb-paper px-3 py-2 text-sm text-pb-ink focus:outline-none focus:border-pb-ink"
+        />
+      )}
     </div>
   );
 }

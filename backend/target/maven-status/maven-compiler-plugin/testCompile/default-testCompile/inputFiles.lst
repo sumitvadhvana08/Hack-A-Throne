@@ -5,6 +5,7 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\CatalogPostProcessorTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\CloudflareImageServiceTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\GeminiQuotaParserTest.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\ImageEnhancementPhase3Test.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\ImageEnhancementV3Test.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\ImagePipelineTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ai\ImageVerificationAndCutoutTest.java
@@ -16,5 +17,6 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ProductDeletePersistenceTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ProductDeleteServiceTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ProductPdfServiceTest.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ProductUpdatePersistenceTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\ProductViewRealtimeTest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\test\java\com\kalasetu\api\service\RealtimeEventServiceTest.java

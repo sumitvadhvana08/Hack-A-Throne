@@ -93,7 +93,7 @@ public class MarketplaceOrder {
     private OrderStatus status = OrderStatus.confirmed;
 
     @Version
-    @Column(name = "version")
+    @Column(name = "version", nullable = false, columnDefinition = "BIGINT NOT NULL DEFAULT 0")
     @Builder.Default
     private Long version = 0L;
 

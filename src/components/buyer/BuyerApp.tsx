@@ -162,7 +162,7 @@ export function BuyerApp(props: BuyerAppProps) {
   // Drawer & UI state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [filterSidebarOpen, setFilterSidebarOpen] = useState(false);
-  const [lastProductOrigin, setLastProductOrigin] = useState<string>("/buyer/explore");
+  const [lastProductOrigin, setLastProductOrigin] = useState<string>(`${catalogBase}/explore`);
 
   function openProduct(productId: string) {
     setLastProductOrigin(window.location.pathname || `${catalogBase}/explore`);
@@ -740,7 +740,7 @@ export function BuyerApp(props: BuyerAppProps) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (route !== "explore" && route !== "category") onNavigate("/buyer/explore");
+              if (route !== "explore" && route !== "category") onNavigate(`${catalogBase}/explore`);
               handleAISearch();
             }}
             className="hidden md:flex flex-1 items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card focus-within:ring-2 focus-within:ring-pb-zest"
@@ -861,7 +861,7 @@ export function BuyerApp(props: BuyerAppProps) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (route !== "explore" && route !== "category") onNavigate("/buyer/explore");
+              if (route !== "explore" && route !== "category") onNavigate(`${catalogBase}/explore`);
               handleAISearch();
             }}
             className="flex items-stretch overflow-hidden rounded-full border border-pb-border bg-pb-paper shadow-card"
@@ -984,7 +984,7 @@ export function BuyerApp(props: BuyerAppProps) {
             <CategorySection
               countsBySlug={categoryCounts}
               onSelectCategory={(slug) => handleSelectCategory(slug)}
-              onViewAll={() => onNavigate("/buyer/categories")}
+              onViewAll={() => onNavigate(`${catalogBase}/categories`)}
             />
 
             {/* Featured Products Grid */}
@@ -1018,7 +1018,7 @@ export function BuyerApp(props: BuyerAppProps) {
 
                   <button
                     type="button"
-                    onClick={() => onNavigate("/buyer/explore")}
+                    onClick={() => onNavigate(`${catalogBase}/explore`)}
                     className="inline-flex items-center gap-1.5 rounded-full bg-pb-ink px-4 py-2 text-xs font-semibold text-pb-paper hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
                   >
                     <span>View All Products</span>
@@ -1070,7 +1070,7 @@ export function BuyerApp(props: BuyerAppProps) {
         {route === "categories" && (
           <CategoriesGridPage
             countsBySlug={categoryCounts}
-            onBack={() => onNavigate("/buyer/dashboard")}
+            onBack={() => onNavigate(`${catalogBase}/${isSellerOrAdminBrowsing ? "explore" : "dashboard"}`)}
             onSelectCategory={(slug) => handleSelectCategory(slug)}
             onSelectSubcategory={(slug, sub) => handleSelectCategory(slug, sub)}
           />
@@ -1084,7 +1084,7 @@ export function BuyerApp(props: BuyerAppProps) {
               {route === "category" && (
                 <button
                   type="button"
-                  onClick={() => onNavigate("/buyer/categories")}
+                  onClick={() => onNavigate(`${catalogBase}/categories`)}
                   className="inline-flex w-fit items-center gap-1.5 rounded-full border border-pb-border bg-pb-paper px-3.5 py-1.5 text-xs font-semibold text-pb-ink hover:bg-pb-mist cursor-pointer"
                 >
                   <ArrowLeft className="size-3.5" />
@@ -1617,7 +1617,7 @@ export function BuyerApp(props: BuyerAppProps) {
                   <PillButton
                     variant="zest"
                     size="sm"
-                    onClick={() => onNavigate("/buyer/explore")}
+                    onClick={() => onNavigate(`${catalogBase}/explore`)}
                   >
                     Explore Products
                   </PillButton>
@@ -1986,7 +1986,7 @@ export function BuyerApp(props: BuyerAppProps) {
                     <PillButton
                       variant="zest"
                       size="sm"
-                      onClick={() => onNavigate("/buyer/explore")}
+                      onClick={() => onNavigate(`${catalogBase}/explore`)}
                     >
                       Explore Products
                     </PillButton>
@@ -2288,7 +2288,7 @@ export function BuyerApp(props: BuyerAppProps) {
       </main>
 
       {/* 6. PROFESSIONAL FOOTER */}
-      <BuyerFooter onNavigate={onNavigate} />
+      <BuyerFooter onNavigate={onNavigate} basePath={catalogBase} />
 
       {/* REQUEST QUOTATION MODAL */}
       {quoteProduct && (

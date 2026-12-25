@@ -13,12 +13,14 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  SunMedium,
   Upload,
+  Wand2,
   WifiOff,
   X,
 } from "lucide-react";
 import { LANGUAGES } from "../i18n/translations.ts";
-import { api } from "../lib/api.ts";
+import { api, type EnhancedImageVariant, type ImageStyleOption } from "../lib/api.ts";
 import {
   enhanceProductImage,
   exportResizedDownload,
@@ -96,16 +98,26 @@ export function StudioWizard({
 
   // Step 1: Photo Studio State
   const [category, setCategory] = useState<CraftCategory>(artisan.craftFocus);
+  const [imageStyle, setImageStyle] = useState<ImageStyleOption>("AUTO");
   const [rawImageUrl, setRawImageUrl] = useState<string>("");
   const [enhancedImageUrl, setEnhancedImageUrl] = useState<string>("");
+  const [primaryImageMeta, setPrimaryImageMeta] = useState<EnhancedImageVariant | null>(null);
+  const [galleryImages, setGalleryImages] = useState<EnhancedImageVariant[]>([]);
+  const [addedLifestyleUrls, setAddedLifestyleUrls] = useState<string[]>([]);
+  const [activePreviewVariant, setActivePreviewVariant] = useState<"primary" | number>("primary");
   const [enhanceMethod, setEnhanceMethod] = useState<"gemini_image" | "cloudflare_flux" | "java_cutout" | "java_basic" | null>(null);
   const [sameProductVerified, setSameProductVerified] = useState<boolean>(true);
+  const [enhanceWarnings, setEnhanceWarnings] = useState<string[]>([]);
   const [categorySuggestion, setCategorySuggestion] = useState<CraftCategory | null>(null);
   const [handoffEnhanced, setHandoffEnhanced] = useState<boolean>(false);
   const [backdrop, setBackdrop] = useState<BackdropStyle>("white");
   const [format, setFormat] = useState<AspectFormat>("4:3");
   const [enhancing, setEnhancing] = useState(false);
+  const [isAiRunning, setIsAiRunning] = useState(false);
+  const [enhanceStage, setEnhanceStage] = useState<number>(0);
+  const [rateLimitSeconds, setRateLimitSeconds] = useState<number>(0);
   const previewRunIdRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [imageAnalysis, setImageAnalysis] = useState<ImageAnalysisOutput | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
@@ -196,6 +208,54 @@ export function StudioWizard({
     setInputLang(language);
   }, [language]);
 
+  // Progress sequence timer while AI enhancement runs
+  useEffect(() => {
+    if (!isAiRunning) {
+      setEnhanceStage(0);
+      return;
+    }
+    setEnhanceStage(0);
+    const id = window.setInterval(() => {
+      setEnhanceStage((prev) => (prev < 3 ? prev + 1 : 3));
+    }, 2600);
+    return () => window.clearInterval(id);
+  }, [isAiRunning]);
+
+  // Countdown timer for HTTP 429 rate limits
+  useEffect(() => {
+    if (rateLimitSeconds <= 0) return;
+    const id = window.setTimeout(() => {
+      setRateLimitSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [rateLimitSeconds]);
+
+  function resetAfterImageState() {
+    previewRunIdRef.current += 1;
+    setEnhancedImageUrl("");
+    setPrimaryImageMeta(null);
+    setGalleryImages([]);
+    setAddedLifestyleUrls([]);
+    setActivePreviewVariant("primary");
+    setEnhanceMethod(null);
+    setSameProductVerified(true);
+    setEnhanceWarnings([]);
+    setCategorySuggestion(null);
+    setHandoffEnhanced(false);
+    setCompareMode(false);
+    setImageAnalysis(null);
+    setErrorMsg(null);
+  }
+
+  function mapDetectedCategory(raw?: string): CraftCategory | null {
+    if (!raw) return null;
+    const v = raw.trim().toLowerCase();
+    if (v === "textile" || v === "pottery" || v === "metalwork" || v === "wood" || v === "jewelry") {
+      return v;
+    }
+    return null;
+  }
+
   // Apply live on-device studio background and crop ratio preview
   async function applyStudioPreview(
     nextBackdrop: BackdropStyle,
@@ -217,8 +277,13 @@ export function StudioWizard({
       });
       if (runId !== previewRunIdRef.current) return;
       setEnhancedImageUrl(out);
+      setPrimaryImageMeta(null);
+      setGalleryImages([]);
+      setAddedLifestyleUrls([]);
+      setActivePreviewVariant("primary");
       setEnhanceMethod(null);
       setSameProductVerified(true);
+      setEnhanceWarnings([]);
       setCompareMode(false);
     } catch {
       if (runId !== previewRunIdRef.current) return;
@@ -228,11 +293,14 @@ export function StudioWizard({
     }
   }
 
-  // Real backend AI enhancement trigger (calls POST /api/ai/enhance-image + /api/ai/analyze-image)
+  // Real backend AI enhancement trigger (single call to POST /api/ai/enhance-image)
   async function handleEnhanceWithAI() {
-    if (!rawImageUrl) return;
+    if (!rawImageUrl || rateLimitSeconds > 0) return;
+    const runId = ++previewRunIdRef.current;
     setErrorMsg(null);
+    setEnhanceWarnings([]);
     setEnhancing(true);
+    setIsAiRunning(true);
     setHandoffEnhanced(false);
     try {
       if (offlineMode) {
@@ -243,47 +311,78 @@ export function StudioWizard({
           outputSize: 960,
           sharpnessOffset: 6,
         });
+        if (runId !== previewRunIdRef.current) return;
         setEnhancedImageUrl(out);
+        setPrimaryImageMeta({
+          url: out,
+          method: "java_basic",
+          style: "STUDIO",
+          aiGeneratedScene: false,
+          imageOrigin: "java_basic",
+        });
+        setGalleryImages([]);
+        setAddedLifestyleUrls([]);
+        setActivePreviewVariant("primary");
+        setEnhanceMethod("java_basic");
         setCompareMode(false);
         setErrorMsg("Offline mode — local basic enhancement applied.");
         return;
       }
 
-      const res = await api.enhanceImageCheck({
-        imageBase64: rawImageUrl,
-        categoryHint: category,
-        language,
+      const res = await api.enhanceImage({
+        image: rawImageUrl,
         backdrop,
         aspectRatio: format === "4:3" || format === "4:5" ? format : "1:1",
+        outputSize: 1600,
+        imageStyle,
+        categoryHint: category,
       });
-      if (res.enhancedImageUrl) {
-        const sep = res.enhancedImageUrl.includes("?") ? "&" : "?";
-        setEnhancedImageUrl(`${res.enhancedImageUrl}${sep}t=${Date.now()}`);
-      }
+      if (runId !== previewRunIdRef.current) return;
+
+      const primary = res.primaryImage;
+      setEnhancedImageUrl(primary.url || res.enhancedImageUrl);
+      setPrimaryImageMeta(primary);
+      setGalleryImages(res.galleryImages || []);
+      setAddedLifestyleUrls([]);
+      setActivePreviewVariant("primary");
       setEnhanceMethod(res.method || "java_basic");
       setSameProductVerified(res.sameProductVerified ?? true);
-      if (res.analysis) {
-        setImageAnalysis(res.analysis);
-        if (res.analysis.detectedCraft && res.analysis.detectedCraft !== category) {
-          setCategorySuggestion(res.analysis.detectedCraft);
-        } else {
-          setCategorySuggestion(null);
-        }
+      setEnhanceWarnings(res.warnings || []);
+
+      const detectedCat = mapDetectedCategory(res.detectedProduct?.category);
+      if (res.warnings?.includes("CATEGORY_MISMATCH") && detectedCat && detectedCat !== category) {
+        setCategorySuggestion(detectedCat);
+      } else if (detectedCat && detectedCat !== category) {
+        setCategorySuggestion(detectedCat);
+      } else {
+        setCategorySuggestion(null);
       }
+
       setCompareMode(false);
       if (res.sameProductVerified === false) {
-        setErrorMsg("AI generated a studio photo that may differ from your original. Compare before publishing, or click Use original photo.");
-      } else if (res.method === "cloudflare_flux" || res.method === "gemini_image") {
-        setErrorMsg(null);
-      } else if (res.method === "java_cutout") {
-        setErrorMsg(null);
+        setErrorMsg(w.aiSceneSellerWarning);
       } else if (res.method === "java_basic") {
-        setErrorMsg(res.message || "Basic enhancement applied.");
+        setErrorMsg(res.notes?.[0] || "Basic enhancement applied.");
+      } else {
+        setErrorMsg(null);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not enhance image. Please try again.");
+      if (runId !== previewRunIdRef.current) return;
+      const typedErr = err as Error & { status?: number; retryAfterSeconds?: number };
+      if (typedErr?.status === 429) {
+        const waitSec = typedErr.retryAfterSeconds && typedErr.retryAfterSeconds > 0
+          ? typedErr.retryAfterSeconds
+          : 60;
+        setRateLimitSeconds(waitSec);
+        setErrorMsg(null);
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : "Could not enhance image. Please try again.");
+      }
     } finally {
-      setEnhancing(false);
+      if (runId === previewRunIdRef.current) {
+        setEnhancing(false);
+        setIsAiRunning(false);
+      }
     }
   }
 
@@ -386,23 +485,20 @@ export function StudioWizard({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    setHandoffEnhanced(false);
+    resetAfterImageState();
     setRawImageUrl(canvas.toDataURL("image/jpeg", 0.88));
-    setCompareMode(false);
     stopCamera();
-    setImageAnalysis(null);
   }
 
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setHandoffEnhanced(false);
+        resetAfterImageState();
         setRawImageUrl(reader.result);
-        setCompareMode(false);
-        setImageAnalysis(null);
       }
     };
     reader.readAsDataURL(file);
@@ -765,7 +861,33 @@ export function StudioWizard({
           )}
 
           {/* STEP 1: STRUCTURED PHOTO STUDIO (original seller theme + top-right Compare button) */}
-          {step === 1 && (
+          {step === 1 && (() => {
+            const activeGalleryItem =
+              typeof activePreviewVariant === "number" ? galleryImages[activePreviewVariant] || null : null;
+            const displayedAfterUrl = activeGalleryItem ? activeGalleryItem.url : enhancedImageUrl;
+            const displayedMeta = activeGalleryItem || primaryImageMeta;
+            const activeBadgeLabel = (() => {
+              if (displayedMeta?.imageOrigin === "ai_generated_scene") {
+                return displayedMeta.style === "LIFESTYLE" ? w.badgeAiScene : w.badgeAiStudio;
+              }
+              if (displayedMeta?.imageOrigin === "ai_cutout" || enhanceMethod === "java_cutout") {
+                return w.badgeAiCutout;
+              }
+              if (enhanceMethod === "gemini_image" || enhanceMethod === "cloudflare_flux") {
+                return imageStyle === "LIFESTYLE" ? w.badgeAiScene : w.badgeAiStudio;
+              }
+              return w.badgeBasic;
+            })();
+            const isAiSceneResult =
+              displayedMeta?.aiGeneratedScene === true ||
+              displayedMeta?.imageOrigin === "ai_generated_scene";
+            const progressSteps = [
+              w.progressUnderstanding,
+              w.progressSettingUp,
+              w.progressTaking,
+              w.progressChecking,
+            ];
+            return (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Left Preview Panel */}
               <div className="lg:col-span-7 space-y-4">
@@ -777,19 +899,19 @@ export function StudioWizard({
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${enhancing
                           ? "seller-badge-info"
-                          : enhancedImageUrl
+                          : displayedAfterUrl
                             ? "bg-[#c6f03a] text-[#0c1a3d]"
                             : "seller-badge-neutral"
                           }`}
                       >
-                        {enhancing ? s.studio.processing : enhancedImageUrl ? w.after : w.before}
+                        {enhancing ? progressSteps[enhanceStage] : displayedAfterUrl ? w.after : w.before}
                       </span>
                     </div>
 
                     {!cameraOpen && (
                       <button
                         type="button"
-                        disabled={!enhancedImageUrl || enhancing}
+                        disabled={!displayedAfterUrl || enhancing}
                         onClick={() => {
                           setCompareMode((v) => !v);
                           setSliderPos(50);
@@ -831,7 +953,7 @@ export function StudioWizard({
                         </button>
                       </div>
                     </div>
-                  ) : compareMode && enhancedImageUrl ? (
+                  ) : compareMode && displayedAfterUrl ? (
                     <div
                       ref={compareRef}
                       className={`relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg mx-auto max-h-[420px] select-none ${format === "1:1" ? "aspect-square" : format === "4:5" ? "aspect-[4/5]" : "aspect-[4/3]"}`}
@@ -843,7 +965,7 @@ export function StudioWizard({
                       }}
                     >
                       <img
-                        src={enhancedImageUrl}
+                        src={displayedAfterUrl}
                         alt={w.after}
                         className="w-full h-full object-cover pointer-events-none"
                       />
@@ -872,11 +994,11 @@ export function StudioWizard({
                     <div
                       className={`relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg mx-auto max-h-[420px] flex items-center justify-center ${format === "1:1" ? "aspect-square" : format === "4:5" ? "aspect-[4/5]" : "aspect-[4/3]"}`}
                     >
-                      {(enhancedImageUrl || rawImageUrl) ? (
+                      {(displayedAfterUrl || rawImageUrl) ? (
                         <img
-                          src={enhancedImageUrl || rawImageUrl}
-                          alt={enhancedImageUrl ? w.after : w.before}
-                          className={`w-full h-full object-contain transition-opacity ${enhancing ? "opacity-40" : "opacity-100"}`}
+                          src={displayedAfterUrl || rawImageUrl}
+                          alt={displayedAfterUrl ? w.after : w.before}
+                          className={`w-full h-full object-contain transition-opacity ${enhancing ? "opacity-35" : "opacity-100"}`}
                         />
                       ) : (
                         <div className="flex flex-col items-center justify-center gap-2 p-6 text-center seller-muted">
@@ -885,11 +1007,113 @@ export function StudioWizard({
                         </div>
                       )}
                       {enhancing && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/25 backdrop-blur-[2px] text-white">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0c1a3d]/70 backdrop-blur-[3px] p-6 text-white">
                           <Loader2 className="w-8 h-8 animate-spin text-[#c6f03a]" />
-                          <span className="text-xs font-bold">Applying studio edits...</span>
+                          {isAiRunning ? (
+                            <ul className="space-y-1.5 text-xs font-semibold">
+                              {progressSteps.map((label, idx) => (
+                                <li
+                                  key={label}
+                                  className={`flex items-center gap-2 transition-opacity ${
+                                    idx === enhanceStage
+                                      ? "opacity-100 text-[#c6f03a]"
+                                      : idx < enhanceStage
+                                        ? "opacity-85 text-white"
+                                        : "opacity-40 text-white"
+                                  }`}
+                                >
+                                  {idx < enhanceStage ? (
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
+                                  ) : (
+                                    <span className="size-2 rounded-full bg-current shrink-0 mx-[3px]" />
+                                  )}
+                                  <span>{label}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <span className="text-xs font-bold">Applying studio edits...</span>
+                          )}
                         </div>
                       )}
+                    </div>
+                  )}
+
+                  {/* Honest AI Scene Caption */}
+                  {displayedAfterUrl && isAiSceneResult && !enhancing && (
+                    <p className="text-[11px] font-medium seller-muted text-center">
+                      {displayedMeta?.style === "LIFESTYLE"
+                        ? `${w.lifestyleCaption}. ${w.aiSceneSellerWarning}`
+                        : w.aiSceneSellerWarning}
+                    </p>
+                  )}
+
+                  {/* Primary + Lifestyle Gallery Thumbnails */}
+                  {enhancedImageUrl && galleryImages.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setActivePreviewVariant("primary")}
+                        className={`rounded-xl border p-1.5 text-left transition-colors cursor-pointer ${
+                          activePreviewVariant === "primary"
+                            ? "border-[#0c1a3d] bg-[#c6f03a]/20"
+                            : "seller-divider bg-pb-paper hover:bg-pb-mist"
+                        }`}
+                      >
+                        <img
+                          src={enhancedImageUrl}
+                          alt={w.primaryThumbLabel}
+                          className="w-full aspect-square object-cover rounded-lg"
+                        />
+                        <p className="mt-1 text-[10px] font-bold seller-heading truncate">
+                          {w.primaryThumbLabel}
+                        </p>
+                      </button>
+
+                      {galleryImages.map((img, idx) => {
+                        const isAdded = addedLifestyleUrls.includes(img.url);
+                        return (
+                          <div
+                            key={img.url}
+                            className={`rounded-xl border p-1.5 space-y-1.5 transition-colors ${
+                              activePreviewVariant === idx
+                                ? "border-[#0c1a3d] bg-[#c6f03a]/20"
+                                : "seller-divider bg-pb-paper"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setActivePreviewVariant(idx)}
+                              className="w-full text-left cursor-pointer"
+                            >
+                              <img
+                                src={img.url}
+                                alt={w.lifestyleThumbLabel}
+                                className="w-full aspect-square object-cover rounded-lg"
+                              />
+                              <p className="mt-1 text-[10px] font-bold seller-heading truncate">
+                                {w.lifestyleThumbLabel}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAddedLifestyleUrls((prev) =>
+                                  prev.includes(img.url)
+                                    ? prev.filter((u) => u !== img.url)
+                                    : [...prev, img.url]
+                                )
+                              }
+                              className={`w-full min-h-[28px] rounded-full px-2 text-[10px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                                isAdded ? "bg-[#0c1a3d] text-[#c6f03a]" : "seller-btn-secondary"
+                              }`}
+                            >
+                              {isAdded && <Check className="w-3 h-3" />}
+                              <span>{isAdded ? w.addedToGallery : w.addToGallery}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -909,58 +1133,137 @@ export function StudioWizard({
                   <label className="seller-btn-secondary min-h-[44px] px-3 rounded-full text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer">
                     <Upload className="w-4 h-4 shrink-0" />
                     <span className="truncate">{w.uploadPhoto}</span>
-                    <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
                   </label>
+                </div>
+
+                {/* Three Big Style Selector Cards (EN/HI/GU) */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold seller-muted">{w.styleTitle}</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        {
+                          id: "STUDIO" as ImageStyleOption,
+                          label: w.styleStudio,
+                          sub: w.styleStudioSub,
+                          icon: <Camera className="w-4 h-4" />,
+                        },
+                        {
+                          id: "LIFESTYLE" as ImageStyleOption,
+                          label: w.styleLifestyle,
+                          sub: w.styleLifestyleSub,
+                          icon: <SunMedium className="w-4 h-4" />,
+                        },
+                        {
+                          id: "AUTO" as ImageStyleOption,
+                          label: w.styleAuto,
+                          sub: w.styleAutoSub,
+                          icon: <Wand2 className="w-4 h-4" />,
+                        },
+                      ]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setImageStyle(opt.id)}
+                        className={`rounded-2xl p-2.5 text-left flex flex-col gap-1 border transition-all cursor-pointer ${
+                          imageStyle === opt.id
+                            ? "seller-nav-item-active border-transparent shadow-xs"
+                            : "seller-btn-secondary"
+                        }`}
+                      >
+                        <span className="opacity-90">{opt.icon}</span>
+                        <span className="text-[11px] font-bold leading-tight">{opt.label}</span>
+                        <span className="text-[9.5px] opacity-75 leading-snug">{opt.sub}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Prominent AI Image Enhancement Button */}
                 <button
                   type="button"
-                  disabled={enhancing || !rawImageUrl}
+                  disabled={enhancing || !rawImageUrl || rateLimitSeconds > 0}
                   onClick={handleEnhanceWithAI}
                   className="seller-btn-primary w-full min-h-[48px] px-4 rounded-full text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   {enhancing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Enhancing with AI...</span>
+                      <span>{progressSteps[enhanceStage]}...</span>
                     </>
+                  ) : rateLimitSeconds > 0 ? (
+                    <span>{w.tryAgain} ({rateLimitSeconds}s)</span>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4" />
-                      <span>Enhance Image with AI</span>
+                      <span>{w.enhanceBtnLabel}</span>
                     </>
                   )}
                 </button>
 
+                {rateLimitSeconds > 0 && (
+                  <div className="seller-alert-warn rounded-xl px-3 py-2 text-xs font-medium">
+                    {w.rateLimitCountdown.replace("{{seconds}}", String(rateLimitSeconds))}
+                  </div>
+                )}
+
                 {enhanceMethod && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs">
-                    <span className="font-semibold text-slate-800">
-                      {enhanceMethod === "gemini_image" || enhanceMethod === "cloudflare_flux"
-                        ? "AI studio photo"
-                        : enhanceMethod === "java_cutout"
-                          ? "Clean cutout"
-                          : "Basic enhancement"}
-                      {!sameProductVerified ? " • Check similarity" : ""}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pb-border bg-pb-paper px-3 py-2 text-xs">
+                    <span className="font-semibold text-pb-ink">
+                      {activeBadgeLabel}
+                      {!sameProductVerified ? ` • ${w.checkSimilarity}` : ""}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEnhancedImageUrl("");
-                        setEnhanceMethod(null);
-                        setSameProductVerified(true);
-                      }}
-                      className="font-semibold text-slate-600 underline hover:text-slate-900 cursor-pointer"
-                    >
-                      Use original photo
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={enhancing || rateLimitSeconds > 0}
+                        onClick={handleEnhanceWithAI}
+                        className="font-semibold text-pb-ink underline hover:opacity-75 cursor-pointer disabled:opacity-45"
+                      >
+                        {w.tryAgain}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetAfterImageState();
+                        }}
+                        className="font-semibold text-pb-ink-muted underline hover:text-pb-ink cursor-pointer"
+                      >
+                        {w.useOriginal}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {enhanceWarnings.includes("LOW_CONFIDENCE") && (
+                  <div className="seller-alert-warn rounded-xl px-3 py-2 text-xs">
+                    {w.warnLowConfidence}
+                  </div>
+                )}
+                {enhanceWarnings.includes("LIFESTYLE_REJECTED_USING_STUDIO") && (
+                  <div className="seller-alert-info rounded-xl px-3 py-2 text-xs">
+                    {w.warnLifestyleRejected}
+                  </div>
+                )}
+                {enhanceWarnings.includes("AI_REJECTED_USING_CUTOUT") && (
+                  <div className="seller-alert-info rounded-xl px-3 py-2 text-xs">
+                    {w.warnAiRejectedCutout}
                   </div>
                 )}
 
                 {categorySuggestion && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     <span>
-                      This looks like <strong>{s.categories[categorySuggestion]}</strong>. Switch category?
+                      {w.categoryMismatchPrompt.replace("{{category}}", s.categories[categorySuggestion])}
                     </span>
                     <button
                       type="button"
@@ -970,7 +1273,7 @@ export function StudioWizard({
                       }}
                       className="rounded-full bg-amber-900 px-3 py-1 font-semibold text-white cursor-pointer"
                     >
-                      Switch
+                      {w.switchBtn}
                     </button>
                   </div>
                 )}
@@ -1054,14 +1357,11 @@ export function StudioWizard({
                 {enhancedImageUrl && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setEnhancedImageUrl("");
-                      setCompareMode(false);
-                    }}
+                    onClick={() => resetAfterImageState()}
                     className="seller-btn-secondary w-full min-h-[38px] rounded-full text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Revert to Original</span>
+                    <span>{w.useOriginal}</span>
                   </button>
                 )}
 
@@ -1078,7 +1378,8 @@ export function StudioWizard({
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* STEP 2: MULTILINGUAL VOICE CATALOGUER (unchanged original design) */}
           {step === 2 && (
@@ -1321,9 +1622,27 @@ export function StudioWizard({
 
                 <div className="seller-card-sub p-4 space-y-1.5 text-xs seller-muted">
                   <p className="font-semibold seller-heading">{s.products.originalVsEnhanced}</p>
-                  <p>{s.studio.historyLabel}</p>
+                  <p>{w.galleryNoteStep4}</p>
                   <p>{w.hsnLabel}: <strong className="font-mono seller-heading">{hsnCode}</strong> · {s.products.material}: <strong className="seller-heading">{materialsCsv || "—"}</strong></p>
                 </div>
+
+                {addedLifestyleUrls.length > 0 && (
+                  <div className="seller-card-sub p-3.5 space-y-2">
+                    <p className="text-[11px] font-bold seller-heading">{w.lifestyleThumbLabel}</p>
+                    <div className="flex flex-wrap gap-2.5">
+                      {addedLifestyleUrls.map((url) => (
+                        <div key={url} className="w-24 space-y-1">
+                          <img
+                            src={url}
+                            alt={w.lifestyleThumbLabel}
+                            className="w-24 h-24 rounded-xl object-cover border seller-divider"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[10px] seller-muted">{w.lifestyleCaption}</p>
+                  </div>
+                )}
 
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
                   <button

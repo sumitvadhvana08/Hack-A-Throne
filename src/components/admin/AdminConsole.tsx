@@ -114,7 +114,7 @@ export function AdminConsole({
             </button>
             <button
               type="button"
-              onClick={() => onNavigate("/buyer/explore")}
+              onClick={() => onNavigate("/marketplace/explore")}
               className="h-9 px-3 rounded-xl bg-white border border-hairline text-xs font-semibold text-ink cursor-pointer"
             >
               Buyer App

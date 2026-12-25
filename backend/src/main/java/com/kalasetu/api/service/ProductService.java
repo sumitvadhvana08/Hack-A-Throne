@@ -294,10 +294,28 @@ public class ProductService {
         Product p = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
 
-        if (patch.containsKey("titleEn") && patch.get("titleEn") instanceof String s && !s.isBlank()) p.setTitleEn(s.trim());
-        if (patch.containsKey("titleHi") && patch.get("titleHi") instanceof String s) p.setTitleHi(s.trim());
+        if (patch.containsKey("titleEn") && patch.get("titleEn") instanceof String s && !s.isBlank()) p.setTitleEn(truncate(s.trim(), 200));
+        if (patch.containsKey("titleHi") && patch.get("titleHi") instanceof String s) p.setTitleHi(truncate(s.trim(), 200));
         if (patch.containsKey("descriptionEn") && patch.get("descriptionEn") instanceof String s) p.setDescriptionEn(s);
         if (patch.containsKey("descriptionHi") && patch.get("descriptionHi") instanceof String s) p.setDescriptionHi(s);
+        if (patch.containsKey("category") && patch.get("category") instanceof String s && !s.isBlank()) {
+            try {
+                p.setCategory(CraftCategory.valueOf(s.trim().toLowerCase()));
+            } catch (IllegalArgumentException ex) {
+                throw new BadRequestException("Invalid product category: " + s);
+            }
+        }
+        if (patch.containsKey("bulletsEn")) p.setBulletsEnJson(mapper.toJson(patch.get("bulletsEn")));
+        if (patch.containsKey("bulletsHi")) p.setBulletsHiJson(mapper.toJson(patch.get("bulletsHi")));
+        if (patch.containsKey("tags")) p.setTagsJson(mapper.toJson(patch.get("tags")));
+        if (patch.containsKey("materials")) p.setMaterialsJson(mapper.toJson(patch.get("materials")));
+        if (patch.containsKey("hsnCode") && patch.get("hsnCode") instanceof String s) p.setHsnCode(truncate(s.trim(), 120));
+        if (patch.containsKey("gemCategory") && patch.get("gemCategory") instanceof String s) p.setGemCategory(truncate(s.trim(), 255));
+        if (patch.containsKey("voiceTranscript") && patch.get("voiceTranscript") instanceof String s) p.setVoiceTranscript(s);
+        if (patch.containsKey("sourceLanguage") && patch.get("sourceLanguage") instanceof String s) {
+            LanguageCode parsed = parseLang(s);
+            if (parsed != null) p.setSourceLanguage(parsed);
+        }
         if (patch.containsKey("price")) {
             BigDecimal price = asBigDecimal(patch.get("price"), p.getPrice());
             if (price.signum() > 0) p.setPrice(price);

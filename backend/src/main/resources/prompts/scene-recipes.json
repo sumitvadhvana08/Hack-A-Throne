@@ -3,7 +3,7 @@
   "recipes": [
     {
       "id": "vase_flower_pot",
-      "keywords": ["vase", "flower pot", "planter", "urn", "kalash", "pot"],
+      "keywords": ["vase", "flower pot", "planter", "urn", "kalash", "pot", "pitcher", "ewer", "jug"],
       "scene": "Arrange a few fresh, seasonal stems or a modest green plant inside the opening, placed on a warm solid wood console or honed stone ledge beside soft diffused natural window light and a muted plastered wall.",
       "mustStayVisible": "The entire exterior body, rim, base, and painted or glazed pattern must remain 100% unobstructed; stems rise only from the opening and must not droop over or hide the body.",
       "allowPeopleIfEnabled": false,
