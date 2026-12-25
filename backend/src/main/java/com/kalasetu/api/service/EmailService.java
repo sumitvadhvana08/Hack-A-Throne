@@ -2,6 +2,7 @@ package com.kalasetu.api.service;
 
 import com.kalasetu.api.config.AuthProperties;
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,11 +12,14 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Sends branded HTML OTP emails using Spring Boot Mail.
- * Never logs the OTP value or SMTP credentials.
+ * Sends branded HTML emails using Spring Boot Mail with a configurable display sender name
+ * (kalasetu.mail.from-name, default "KalaSetu"). All outgoing email types go through
+ * sendHtmlEmail(...) so the From header is applied uniformly.
+ * Never logs OTP values or SMTP credentials.
  */
 @Slf4j
 @Service
@@ -31,44 +35,78 @@ public class EmailService {
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
+    @Value("${kalasetu.mail.from-name:KalaSetu}")
+    private String mailFromName;
+
+    public void sendOtpEmail(String toEmail, String otp) {
+        sendOtpEmail(toEmail, otp, authProperties.getOtp().getExpirationMinutes());
+    }
+
     public void sendOtpEmail(String toEmail, String otp, int expiryMinutes) {
+        int effectiveExpiry = expiryMinutes > 0
+                ? expiryMinutes
+                : authProperties.getOtp().getExpirationMinutes();
+        sendHtmlEmail(
+                toEmail,
+                "Your KalaSetu Verification Code",
+                buildOtpHtml(otp, effectiveExpiry),
+                "OTP verification"
+        );
+    }
+
+    /**
+     * Shared sender for every email type (OTP, and any future welcome, order, or inquiry
+     * notification emails) so the UTF-8 display name and From address stay consistent.
+     */
+    protected void sendHtmlEmail(String toEmail, String subject, String htmlBody, String logLabel) {
         try {
             if (mailUsername == null || mailUsername.isBlank()) {
                 throw new IllegalStateException("SMTP username (MAIL_USERNAME) is not configured.");
             }
-            String effectiveFrom = resolveFromAddress();
+            String fromAddress = resolveFromAddress();
+            String fromName = resolveFromName();
 
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
-            helper.setFrom(effectiveFrom);
+            helper.setFrom(new InternetAddress(fromAddress, fromName, StandardCharsets.UTF_8.name()));
             helper.setTo(toEmail);
-            helper.setSubject("Your KalaSetu Verification Code");
-            helper.setText(buildOtpHtml(otp, expiryMinutes), true);
+            helper.setSubject(subject);
+            helper.setText(htmlBody, true);
 
             mailSender.send(message);
-            log.info("OTP verification email dispatched to {}", maskEmail(toEmail));
-        } catch (MessagingException | MailException ex) {
-            log.error("Failed to send OTP email to {}: {} ({})", maskEmail(toEmail), ex.getMessage(), ex.getClass().getSimpleName());
-            throw new IllegalStateException("Unable to send verification email right now. Please try again later.");
+            log.info("{} email dispatched to {}", logLabel, maskEmail(toEmail));
+        } catch (MessagingException | MailException | UnsupportedEncodingException ex) {
+            log.error("Failed to send {} email to {}: {} ({})", logLabel, maskEmail(toEmail), ex.getMessage(), ex.getClass().getSimpleName());
+            throw new IllegalStateException("Unable to send email right now. Please try again later.");
         }
     }
 
     /**
-     * Gmail SMTP requires the From address to match the authenticated account
-     * unless a verified Send-As alias is configured.
+     * Uses MAIL_USERNAME as the From address (Gmail SMTP rewrites mismatched From addresses).
+     * Falls back to app.mail.from only if MAIL_USERNAME is absent.
      */
-    private String resolveFromAddress() {
-        String configured = authProperties.getMail().getFrom();
-        if (mailHost != null && mailHost.equalsIgnoreCase("smtp.gmail.com")
-                && mailUsername != null && !mailUsername.isBlank()) {
-            if (configured == null || configured.isBlank() || configured.equalsIgnoreCase("no-reply@kalasetu.in")) {
-                return mailUsername.trim();
-            }
+    String resolveFromAddress() {
+        if (mailUsername != null && !mailUsername.isBlank()) {
+            return mailUsername.trim();
         }
-        return (configured != null && !configured.isBlank()) ? configured.trim() : mailUsername.trim();
+        String configured = authProperties.getMail().getFrom();
+        return configured != null ? configured.trim() : "";
+    }
+
+    String resolveFromName() {
+        return (mailFromName != null && !mailFromName.isBlank())
+                ? mailFromName.trim()
+                : "KalaSetu";
     }
 
     String buildOtpHtml(String otp, int expiryMinutes) {
+        int effectiveExpiry = expiryMinutes > 0
+                ? expiryMinutes
+                : authProperties.getOtp().getExpirationMinutes();
+        String expiryText = effectiveExpiry == 1
+                ? "1 minute"
+                : effectiveExpiry + " minutes";
+
         String template = """
                 <!DOCTYPE html>
                 <html lang="en">
@@ -92,7 +130,7 @@ public class EmailService {
                             <td style="padding:32px;">
                               <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0c1a3d;">Verify your email address</h1>
                               <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#56617e;">
-                                Use the 6-digit verification code below to sign in to your KalaSetu account. This code is single-use and expires in <strong>{{expiryMinutes}} minutes</strong>.
+                                Use the 6-digit verification code below to sign in to your KalaSetu account. This code is single-use and expires in <strong>{{expiryText}}</strong>.
                               </p>
                               <div style="background-color:#f2f7fd;border:1px solid #dbe3ef;border-radius:16px;padding:20px;text-align:center;margin-bottom:24px;">
                                 <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:34px;font-weight:800;letter-spacing:10px;color:#0c1a3d;">{{otp}}</span>
@@ -115,7 +153,7 @@ public class EmailService {
                 </html>
                 """;
         return template
-                .replace("{{expiryMinutes}}", String.valueOf(expiryMinutes))
+                .replace("{{expiryText}}", expiryText)
                 .replace("{{otp}}", otp);
     }
 

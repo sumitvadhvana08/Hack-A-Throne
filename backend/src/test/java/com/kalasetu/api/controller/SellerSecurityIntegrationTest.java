@@ -164,4 +164,21 @@ class SellerSecurityIntegrationTest {
                         .content("{\"status\":\"confirmed\"}"))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    void sellerCanAdvanceConfirmedOrderToInProduction() throws Exception {
+        User u = User.builder().id(13L).email("seller13@kalasetu.in").role(UserRole.SELLER).enabled(true).build();
+        Artisan a = Artisan.builder().id(103L).user(u).name("Kiran").cluster("Kutch").build();
+        when(userRepository.findById(13L)).thenReturn(Optional.of(u));
+        when(profileService.ensureArtisanProfile(u)).thenReturn(a);
+        when(inquiryOrderService.updateOrderStatusForArtisan(any(), eq(77L), eq("in_production")))
+                .thenReturn(java.util.Map.of("id", "77", "status", "in_production"));
+
+        mockMvc.perform(patch("/api/seller/orders/77/status")
+                        .with(authentication(sellerAuth(13L)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"in_production\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.status").value("in_production"));
+    }
 }

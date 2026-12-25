@@ -370,7 +370,7 @@ export default function App() {
                 return exists ? prev.map((o) => (o.id === ord.id ? ord : o)) : [ord, ...prev];
               });
             }
-            if (buyerProfile.id && ord.buyerOrganization === buyerProfile.businessName && ord.artisanId !== activeArtisanId) {
+            if (buyerProfile.id && (ord.buyerId === buyerProfile.id || (!ord.buyerId && ord.buyerOrganization === buyerProfile.businessName)) && ord.artisanId !== activeArtisanId) {
               setSentOrders((prev) => {
                 const exists = prev.some((o) => o.id === ord.id);
                 return exists ? prev.map((o) => (o.id === ord.id ? ord : o)) : [ord, ...prev];
@@ -488,6 +488,7 @@ export default function App() {
 
   const handleOrderUpdated = useCallback((ord: MarketplaceOrder) => {
     setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)));
+    setSentOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)));
   }, []);
 
   const handleMessageSent = useCallback(

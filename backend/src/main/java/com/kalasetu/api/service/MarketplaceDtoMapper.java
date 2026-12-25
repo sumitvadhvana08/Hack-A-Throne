@@ -198,6 +198,7 @@ public class MarketplaceDtoMapper {
         m.put("productImage", o.getProductImage());
         m.put("artisanId", String.valueOf(o.getArtisan().getId()));
         m.put("artisanName", o.getArtisanName());
+        m.put("buyerId", o.getBuyer() != null ? String.valueOf(o.getBuyer().getId()) : null);
         m.put("buyerOrganization", o.getBuyerOrganization());
         m.put("quantity", o.getQuantity());
         m.put("unitPrice", o.getUnitPrice());

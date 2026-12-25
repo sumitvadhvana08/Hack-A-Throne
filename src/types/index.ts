@@ -176,6 +176,7 @@ export interface MarketplaceOrder {
   productImage: string;
   artisanId: string;
   artisanName: string;
+  buyerId?: string;
   buyerOrganization: string;
   quantity: number;
   unitPrice: number;

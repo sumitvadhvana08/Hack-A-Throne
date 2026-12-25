@@ -343,7 +343,7 @@ export const api = {
   getOrder: (id: string) => requestJson<{ order: MarketplaceOrder }>(`/api/orders/${id}`),
 
   updateOrderStatus: (id: string, status: MarketplaceOrder["status"]) =>
-    requestJson<{ order: MarketplaceOrder }>(`/api/orders/${id}`, {
+    requestJson<{ order: MarketplaceOrder }>(`/api/seller/orders/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),

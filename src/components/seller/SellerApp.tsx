@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { LANGUAGES } from "../../i18n/translations.ts";
 import { useAuth } from "../../context/AuthContext.tsx";
-import { api } from "../../lib/api.ts";
+import { api, resolveBackendAssetUrl } from "../../lib/api.ts";
 import { saveArtisanProfileOverride } from "../../lib/artisanProfileStore.ts";
 import type { QueuedListing } from "../../lib/offlineQueue.ts";
 import type {
@@ -227,6 +227,10 @@ export function SellerApp(props: SellerAppProps) {
   const [counterPrice, setCounterPrice] = useState(0);
   const [counterDays, setCounterDays] = useState(10);
   const [counterNote, setCounterNote] = useState("");
+
+  // Order management state
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [orderSearch, setOrderSearch] = useState("");
 
   // Messages state
   const [activeBuyerId, setActiveBuyerId] = useState<string>("");
@@ -791,6 +795,27 @@ export function SellerApp(props: SellerAppProps) {
     if (cur === "shipped") return { status: "completed", label: s.orders.markCompleted };
     return null;
   };
+
+  async function handleAdvanceOrder(ord: MarketplaceOrder, nextStatus: MarketplaceOrder["status"]) {
+    if (busyOrderId === ord.id) return;
+    setBusyOrderId(ord.id);
+    try {
+      const { order } = await api.updateOrderStatus(ord.id, nextStatus);
+      onOrderUpdated(order);
+      if (nextStatus === "completed" && ord.status !== "completed") {
+        onArtisanUpdated({
+          ...activeArtisan,
+          completedOrders: (activeArtisan.completedOrders || 0) + 1,
+          monthlyRevenue: (activeArtisan.monthlyRevenue || 0) + (order.totalAmount || 0),
+        });
+      }
+      showToast(s.orders.updatedToast);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : s.common.errorGeneric, "error");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
 
   // Messages actions
   async function handleTranslate(msg: ChatMessage) {
@@ -2113,81 +2138,195 @@ export function SellerApp(props: SellerAppProps) {
               )}
 
               {/* ORDERS VIEW (STRICTLY CONFIRMED ORDERS) */}
-              {orderSection === "orders" && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    {(
-                      [
-                        { id: "all", label: s.orders.tabAll },
-                        { id: "confirmed", label: s.orders.tabPending },
-                        { id: "in_production", label: s.orders.tabProcessing },
-                        { id: "shipped", label: s.orders.tabDispatched },
-                        { id: "completed", label: s.orders.tabCompleted },
-                      ] as const
-                    ).map((tb) => (
-                      <button
-                        key={tb.id}
-                        type="button"
-                        onClick={() => setOrderStatusTab(tb.id)}
-                        className={`min-h-[38px] px-4 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                          orderStatusTab === tb.id ? "seller-nav-item-active" : "seller-btn-secondary"
-                        }`}
-                      >
-                        {tb.label}
-                      </button>
-                    ))}
-                  </div>
+              {orderSection === "orders" && (() => {
+                const counts = {
+                  all: myOrders.length,
+                  confirmed: myOrders.filter((o) => o.status === "confirmed").length,
+                  in_production: myOrders.filter((o) => o.status === "in_production").length,
+                  shipped: myOrders.filter((o) => o.status === "shipped").length,
+                  completed: myOrders.filter((o) => o.status === "completed").length,
+                };
+                const totalOrderValue = myOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+                const q = orderSearch.trim().toLowerCase();
+                const visibleOrders = myOrders.filter((o) => {
+                  if (orderStatusTab !== "all" && o.status !== orderStatusTab) return false;
+                  if (!q) return true;
+                  return (
+                    o.orderNumber.toLowerCase().includes(q) ||
+                    o.productTitle.toLowerCase().includes(q) ||
+                    o.buyerOrganization.toLowerCase().includes(q) ||
+                    o.deliveryLocation.toLowerCase().includes(q)
+                  );
+                });
+                const steps: Array<{ id: MarketplaceOrder["status"]; label: string }> = [
+                  { id: "confirmed", label: s.orders.tabPending },
+                  { id: "in_production", label: s.orders.tabProcessing },
+                  { id: "shipped", label: s.orders.tabDispatched },
+                  { id: "completed", label: s.orders.tabCompleted },
+                ];
 
-                  {myOrders.filter((o) => orderStatusTab === "all" || o.status === orderStatusTab).length === 0 ? (
-                    <div className="seller-card p-10 text-center space-y-2">
-                      <p className="text-base font-bold seller-heading">{s.orders.emptyTitle}</p>
-                      <p className="text-xs seller-muted">{s.orders.emptyDesc}</p>
+                return (
+                  <div className="space-y-4">
+                    {/* Compact order KPI bar */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="seller-card p-3.5">
+                        <span className="text-[11px] font-semibold seller-muted block">{s.orders.tabAll}</span>
+                        <span className="font-mono text-xl font-bold seller-heading tabular-nums">{counts.all}</span>
+                      </div>
+                      <div className="seller-card p-3.5">
+                        <span className="text-[11px] font-semibold seller-muted block">{s.orders.tabPending} / {s.orders.tabProcessing}</span>
+                        <span className="font-mono text-xl font-bold seller-heading tabular-nums">{counts.confirmed + counts.in_production}</span>
+                      </div>
+                      <div className="seller-card p-3.5">
+                        <span className="text-[11px] font-semibold seller-muted block">{s.orders.tabCompleted}</span>
+                        <span className="font-mono text-xl font-bold seller-heading tabular-nums">{counts.completed}</span>
+                      </div>
+                      <div className="seller-card p-3.5">
+                        <span className="text-[11px] font-semibold seller-muted block">Total Value</span>
+                        <span className="font-mono text-xl font-bold seller-heading tabular-nums">₹{totalOrderValue.toLocaleString("en-IN")}</span>
+                      </div>
                     </div>
-                  ) : (
-                    myOrders
-                      .filter((o) => orderStatusTab === "all" || o.status === orderStatusTab)
-                      .map((ord) => {
+
+                    {/* Filter tabs with live counts + search */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                        {(
+                          [
+                            { id: "all", label: s.orders.tabAll, count: counts.all },
+                            { id: "confirmed", label: s.orders.tabPending, count: counts.confirmed },
+                            { id: "in_production", label: s.orders.tabProcessing, count: counts.in_production },
+                            { id: "shipped", label: s.orders.tabDispatched, count: counts.shipped },
+                            { id: "completed", label: s.orders.tabCompleted, count: counts.completed },
+                          ] as const
+                        ).map((tb) => (
+                          <button
+                            key={tb.id}
+                            type="button"
+                            onClick={() => setOrderStatusTab(tb.id)}
+                            className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
+                              orderStatusTab === tb.id ? "seller-nav-item-active" : "seller-btn-secondary"
+                            }`}
+                          >
+                            <span>{tb.label}</span>
+                            <span className="font-mono text-[10px] opacity-80">({tb.count})</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="relative sm:w-64">
+                        <Search className="w-3.5 h-3.5 seller-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          value={orderSearch}
+                          onChange={(e) => setOrderSearch(e.target.value)}
+                          placeholder="Search order #, buyer, product..."
+                          className="seller-input w-full h-9 pl-8 pr-3 rounded-full text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    {visibleOrders.length === 0 ? (
+                      <div className="seller-card p-10 text-center space-y-2">
+                        <p className="text-base font-bold seller-heading">{s.orders.emptyTitle}</p>
+                        <p className="text-xs seller-muted">
+                          {q ? "No orders match your search filter." : s.orders.emptyDesc}
+                        </p>
+                      </div>
+                    ) : (
+                      visibleOrders.map((ord) => {
                         const next = nextOrderStep(ord.status);
+                        const stepIdx = steps.findIndex((st) => st.id === ord.status);
+                        const isBusy = busyOrderId === ord.id;
+                        const canMessageBuyer = Boolean(ord.buyerId) && ord.buyerId !== ownBuyerId;
                         return (
-                          <div key={ord.id} className="seller-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="flex items-center gap-3.5 min-w-0">
-                              <img src={ord.productImage} alt={ord.productTitle} className="w-14 h-14 rounded-2xl object-cover shrink-0" />
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-mono text-xs seller-muted">{ord.orderNumber}</span>
-                                  {renderBadge(ord.status)}
+                          <div key={ord.id} className="seller-card p-5 space-y-4">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                              <div className="flex items-center gap-3.5 min-w-0">
+                                <ImageWithFallback
+                                  src={resolveBackendAssetUrl(ord.productImage)}
+                                  alt={ord.productTitle}
+                                  className="w-16 h-16 rounded-2xl object-cover shrink-0 border seller-divider"
+                                />
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-mono text-xs seller-muted">{ord.orderNumber}</span>
+                                    {renderBadge(ord.status)}
+                                    <span className="text-[11px] seller-muted">
+                                      {new Date(ord.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                    </span>
+                                  </div>
+                                  <p className="text-sm sm:text-base font-bold seller-heading truncate">{ord.productTitle}</p>
+                                  <p className="text-xs seller-muted truncate">
+                                    {ord.buyerOrganization} · {ord.deliveryLocation} · {ord.quantity} {s.common.units} @ ₹{Number(ord.unitPrice || 0).toLocaleString("en-IN")}/unit
+                                  </p>
                                 </div>
-                                <p className="text-sm sm:text-base font-bold seller-heading truncate">{ord.productTitle}</p>
-                                <p className="text-xs seller-muted truncate">
-                                  {ord.buyerOrganization} · {ord.deliveryLocation} · {ord.quantity} {s.common.units}
+                              </div>
+
+                              <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+                                <p className="font-mono text-xl font-bold seller-heading tabular-nums">
+                                  ₹{Number(ord.totalAmount || 0).toLocaleString("en-IN")}
                                 </p>
+                                <div className="flex items-center gap-2 flex-wrap justify-end">
+                                  {canMessageBuyer && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveBuyerId(ord.buyerId!);
+                                        onNavigate("/seller/messages");
+                                      }}
+                                      className="seller-btn-secondary min-h-[38px] px-3.5 rounded-full text-xs cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                                    >
+                                      <MessageSquare className="w-3.5 h-3.5" />
+                                      <span>Message Buyer</span>
+                                    </button>
+                                  )}
+                                  {next && (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => handleAdvanceOrder(ord, next.status)}
+                                      className="seller-btn-ink min-h-[38px] px-4 rounded-full text-xs cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 disabled:opacity-60"
+                                    >
+                                      {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                      <span>{next.label}</span>
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
-                            <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                              <p className="font-mono text-xl font-bold seller-heading tabular-nums">
-                                ₹{ord.totalAmount.toLocaleString("en-IN")}
-                              </p>
-                              {next && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const { order } = await api.updateOrderStatus(ord.id, next.status);
-                                    onOrderUpdated(order);
-                                    showToast(s.orders.updatedToast);
-                                  }}
-                                  className="seller-btn-ink min-h-[40px] px-4 rounded-full text-xs cursor-pointer whitespace-nowrap"
-                                >
-                                  {next.label}
-                                </button>
-                              )}
+                            {/* 4-step fulfillment progress bar */}
+                            <div className="grid grid-cols-4 gap-2 pt-3 border-t seller-divider">
+                              {steps.map((st, idx) => {
+                                const done = idx <= stepIdx;
+                                return (
+                                  <div key={st.id} className="space-y-1.5">
+                                    <div
+                                      className="h-1.5 rounded-full transition-colors"
+                                      style={{
+                                        background: done
+                                          ? ord.status === "completed" || idx < stepIdx
+                                            ? "var(--seller-success)"
+                                            : "var(--seller-info)"
+                                          : "rgb(148 163 184 / 0.28)",
+                                      }}
+                                    />
+                                    <p
+                                      className={`text-[10px] sm:text-[11px] font-semibold truncate ${
+                                        done ? "seller-heading" : "seller-muted"
+                                      }`}
+                                    >
+                                      {st.label}
+                                    </p>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         );
                       })
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
