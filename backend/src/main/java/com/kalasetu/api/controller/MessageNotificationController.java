@@ -17,6 +17,7 @@ import com.kalasetu.api.repository.UserRepository;
 import com.kalasetu.api.security.UserPrincipal;
 import com.kalasetu.api.service.MarketplaceDtoMapper;
 import com.kalasetu.api.service.ProfileService;
+import com.kalasetu.api.service.RealtimeEventService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -32,7 +33,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.HtmlUtils;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -52,6 +52,7 @@ public class MessageNotificationController {
     private final UserRepository userRepository;
     private final ProfileService profileService;
     private final MarketplaceDtoMapper mapper;
+    private final RealtimeEventService realtimeEventService;
 
     @GetMapping("/messages/threads")
     @Transactional(readOnly = true)
@@ -146,11 +147,21 @@ public class MessageNotificationController {
                 .senderName(buyer.getContactPerson())
                 .text(body.text().trim())
                 .language(lang)
-                .read(true)
+                .read(false)
                 .build());
 
+        Map<String, Object> dto = toSafeMessageDto(saved);
+        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+        Long sellerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
+        realtimeEventService.publishAfterCommit(() -> {
+            realtimeEventService.sendToUser(buyerUserId, "message", dto);
+            if (sellerUserId != null && !sellerUserId.equals(buyerUserId)) {
+                realtimeEventService.sendToUser(sellerUserId, "message", dto);
+            }
+        });
+
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(Map.of("message", toSafeMessageDto(saved)));
+                .body(Map.of("message", dto));
     }
 
     @PostMapping("/messages/read")
@@ -165,6 +176,23 @@ public class MessageNotificationController {
             throw new ResourceNotFoundException("artisanId is required.");
         }
         int updated = messageRepository.markThreadReadForBuyer(buyer.getId(), artisanId);
+        if (updated > 0) {
+            Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+            Long sellerUserId = artisanRepository.findById(artisanId)
+                    .map(a -> a.getUser() != null ? a.getUser().getId() : null)
+                    .orElse(null);
+            Map<String, Object> evt = Map.of(
+                    "buyerId", String.valueOf(buyer.getId()),
+                    "artisanId", String.valueOf(artisanId),
+                    "readerRole", "buyer"
+            );
+            realtimeEventService.publishAfterCommit(() -> {
+                realtimeEventService.sendToUser(buyerUserId, "messages_read", evt);
+                if (sellerUserId != null && !sellerUserId.equals(buyerUserId)) {
+                    realtimeEventService.sendToUser(sellerUserId, "messages_read", evt);
+                }
+            });
+        }
         return ResponseEntity.ok(Map.of("markedRead", updated));
     }
 
@@ -177,10 +205,7 @@ public class MessageNotificationController {
     }
 
     private Map<String, Object> toSafeMessageDto(ChatMessage m) {
-        Map<String, Object> dto = new LinkedHashMap<>(mapper.toMessageDto(m));
-        dto.put("text", HtmlUtils.htmlEscape(m.getText()));
-        dto.put("read", m.isRead());
-        return dto;
+        return mapper.toMessageDto(m);
     }
 
     private BuyerProfile requireBuyer(UserPrincipal principal) {

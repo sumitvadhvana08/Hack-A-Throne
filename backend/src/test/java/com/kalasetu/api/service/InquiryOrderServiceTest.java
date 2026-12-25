@@ -40,13 +40,17 @@ class InquiryOrderServiceTest {
     private ProductRepository productRepository;
     @Mock
     private ArtisanNotificationRepository notificationRepository;
+    @Mock
+    private com.kalasetu.api.repository.ArtisanRepository artisanRepository;
+    @Mock
+    private RealtimeEventService realtimeEventService;
 
     private InquiryOrderService service;
 
     @BeforeEach
     void setUp() {
         MarketplaceDtoMapper mapper = new MarketplaceDtoMapper(new com.fasterxml.jackson.databind.ObjectMapper());
-        service = new InquiryOrderService(inquiryRepository, orderRepository, productRepository, notificationRepository, mapper);
+        service = new InquiryOrderService(inquiryRepository, orderRepository, productRepository, notificationRepository, artisanRepository, mapper, realtimeEventService);
     }
 
     @Test
@@ -92,6 +96,12 @@ class InquiryOrderServiceTest {
             o.setCreatedAt(Instant.now());
             o.setUpdatedAt(Instant.now());
             return o;
+        });
+        when(notificationRepository.save(any(com.kalasetu.api.entity.ArtisanNotification.class))).thenAnswer(inv -> {
+            com.kalasetu.api.entity.ArtisanNotification n = inv.getArgument(0);
+            n.setId(77L);
+            n.setCreatedAt(Instant.now());
+            return n;
         });
 
         Map<String, Object> result = service.buyerRespond(

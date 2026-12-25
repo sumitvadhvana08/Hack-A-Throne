@@ -107,6 +107,9 @@ export function StudioWizard({
   const [category, setCategory] = useState<CraftCategory>(artisan.craftFocus);
   const [rawImageUrl, setRawImageUrl] = useState<string>(SAMPLE_PHOTOS[1].url);
   const [enhancedImageUrl, setEnhancedImageUrl] = useState<string>("");
+  const [enhanceMethod, setEnhanceMethod] = useState<"gemini_image" | "cloudflare_flux" | "java_cutout" | "java_basic" | null>(null);
+  const [sameProductVerified, setSameProductVerified] = useState<boolean>(true);
+  const [categorySuggestion, setCategorySuggestion] = useState<CraftCategory | null>(null);
   const [handoffEnhanced, setHandoffEnhanced] = useState<boolean>(false);
   const [backdrop, setBackdrop] = useState<BackdropStyle>("white");
   const [format, setFormat] = useState<AspectFormat>("4:3");
@@ -201,27 +204,60 @@ export function StudioWizard({
     setInputLang(language);
   }, [language]);
 
-  // Manual AI enhancement trigger (only enhances when user clicks "Enhance Image with AI")
+  // Real backend AI enhancement trigger (calls POST /api/ai/enhance-image + /api/ai/analyze-image)
   async function handleEnhanceWithAI() {
     if (!rawImageUrl) return;
     setErrorMsg(null);
     setEnhancing(true);
     setHandoffEnhanced(false);
     try {
-      const [out] = await Promise.all([
-        enhanceProductImage(rawImageUrl, {
+      if (offlineMode) {
+        const out = await enhanceProductImage(rawImageUrl, {
           backdrop,
           format,
           category,
           outputSize: 960,
           sharpnessOffset: 6,
-        }),
-        new Promise((resolve) => window.setTimeout(resolve, 900)),
-      ]);
-      setEnhancedImageUrl(out);
+        });
+        setEnhancedImageUrl(out);
+        setCompareMode(false);
+        setErrorMsg("Offline mode — local basic enhancement applied.");
+        return;
+      }
+
+      const res = await api.enhanceImageCheck({
+        imageBase64: rawImageUrl,
+        categoryHint: category,
+        language,
+        backdrop,
+        aspectRatio: format === "4:3" || format === "4:5" ? format : "1:1",
+      });
+      if (res.enhancedImageUrl) {
+        const sep = res.enhancedImageUrl.includes("?") ? "&" : "?";
+        setEnhancedImageUrl(`${res.enhancedImageUrl}${sep}t=${Date.now()}`);
+      }
+      setEnhanceMethod(res.method || "java_basic");
+      setSameProductVerified(res.sameProductVerified ?? true);
+      if (res.analysis) {
+        setImageAnalysis(res.analysis);
+        if (res.analysis.detectedCraft && res.analysis.detectedCraft !== category) {
+          setCategorySuggestion(res.analysis.detectedCraft);
+        } else {
+          setCategorySuggestion(null);
+        }
+      }
       setCompareMode(false);
-    } catch {
-      setErrorMsg("Could not enhance image. Please try again.");
+      if (res.sameProductVerified === false) {
+        setErrorMsg("AI generated a studio photo that may differ from your original. Compare before publishing, or click Use original photo.");
+      } else if (res.method === "cloudflare_flux" || res.method === "gemini_image") {
+        setErrorMsg(null);
+      } else if (res.method === "java_cutout") {
+        setErrorMsg(null);
+      } else if (res.method === "java_basic") {
+        setErrorMsg(res.message || "Basic enhancement applied.");
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not enhance image. Please try again.");
     } finally {
       setEnhancing(false);
     }
@@ -891,6 +927,48 @@ export function StudioWizard({
                     </>
                   )}
                 </button>
+
+                {enhanceMethod && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs">
+                    <span className="font-semibold text-slate-800">
+                      {enhanceMethod === "gemini_image" || enhanceMethod === "cloudflare_flux"
+                        ? "AI studio photo"
+                        : enhanceMethod === "java_cutout"
+                          ? "Clean cutout"
+                          : "Basic enhancement"}
+                      {!sameProductVerified ? " • Check similarity" : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEnhancedImageUrl("");
+                        setEnhanceMethod(null);
+                        setSameProductVerified(true);
+                      }}
+                      className="font-semibold text-slate-600 underline hover:text-slate-900 cursor-pointer"
+                    >
+                      Use original photo
+                    </button>
+                  </div>
+                )}
+
+                {categorySuggestion && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <span>
+                      This looks like <strong>{s.categories[categorySuggestion]}</strong>. Switch category?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategory(categorySuggestion);
+                        setCategorySuggestion(null);
+                      }}
+                      className="rounded-full bg-amber-900 px-3 py-1 font-semibold text-white cursor-pointer"
+                    >
+                      Switch
+                    </button>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold seller-muted">{s.studio.bgTitle}</p>

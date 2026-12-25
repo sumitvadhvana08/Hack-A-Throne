@@ -33,6 +33,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ArtisanRepository artisanRepository;
     private final MarketplaceDtoMapper mapper;
+    private final RealtimeEventService realtimeEventService;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listProducts(String category, Long artisanId, boolean publishedOnly) {
@@ -184,20 +185,20 @@ public class ProductService {
                 .category(category)
                 .imageUrl(defaultString(asString(body.get("imageUrl")), ""))
                 .originalImageUrl(asString(body.get("originalImageUrl")))
-                .titleEn(titleEn.trim())
-                .titleHi(defaultString(asString(body.get("titleHi")), titleEn.trim()))
+                .titleEn(truncate(titleEn.trim(), 200))
+                .titleHi(truncate(defaultString(asString(body.get("titleHi")), titleEn.trim()), 200))
                 .descriptionEn(defaultString(asString(body.get("descriptionEn")), ""))
                 .descriptionHi(defaultString(asString(body.get("descriptionHi")), ""))
                 .bulletsEnJson(mapper.toJson(body.get("bulletsEn")))
                 .bulletsHiJson(mapper.toJson(body.get("bulletsHi")))
                 .tagsJson(mapper.toJson(body.get("tags")))
                 .materialsJson(mapper.toJson(body.get("materials")))
-                .color(defaultString(asString(body.get("color")), "Natural"))
-                .dimensions(defaultString(asString(body.get("dimensions")), "Standard craft size"))
-                .weight(defaultString(asString(body.get("weight")), "500 g"))
+                .color(truncate(defaultString(asString(body.get("color")), "Natural"), 64))
+                .dimensions(truncate(defaultString(asString(body.get("dimensions")), "Standard craft size"), 120))
+                .weight(truncate(defaultString(asString(body.get("weight")), "500 g"), 64))
                 .productionDays(asInt(body.get("productionDays"), 10))
-                .hsnCode(defaultString(asString(body.get("hsnCode")), "5007"))
-                .gemCategory(defaultString(asString(body.get("gemCategory")), "Handicrafts & Artisanal Goods"))
+                .hsnCode(truncate(defaultString(asString(body.get("hsnCode")), "5007"), 120))
+                .gemCategory(truncate(defaultString(asString(body.get("gemCategory")), "Handicrafts & Artisanal Goods"), 255))
                 .rawMaterialCost(asBigDecimal(body.get("rawMaterialCost"), BigDecimal.ZERO))
                 .laborHours(asBigDecimal(body.get("laborHours"), BigDecimal.ONE))
                 .hourlyLaborRate(asBigDecimal(body.get("hourlyLaborRate"), new BigDecimal("60")))
@@ -222,7 +223,14 @@ public class ProductService {
         Product saved = productRepository.save(product);
         artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
         artisanRepository.save(artisan);
-        return mapper.toProductDto(saved);
+        Map<String, Object> dto = mapper.toProductDto(saved);
+        Long ownerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
+        if (saved.isPublished() && saved.isModerated()) {
+            realtimeEventService.publishAfterCommit(() -> realtimeEventService.broadcastProductEvent("product_created", dto));
+        } else {
+            realtimeEventService.publishAfterCommit(() -> realtimeEventService.sendToUser(ownerUserId, "product_created", dto));
+        }
+        return dto;
     }
 
     @Transactional
@@ -257,7 +265,70 @@ public class ProductService {
         if (patch.containsKey("status") && patch.get("status") instanceof String s) {
             p.setStatus(ProductStatus.valueOf(s.trim().toLowerCase()));
         }
-        return mapper.toProductDto(productRepository.save(p));
+        Product saved = productRepository.save(p);
+        Map<String, Object> dto = mapper.toProductDto(saved);
+        Long ownerUserId = saved.getArtisan().getUser() != null ? saved.getArtisan().getUser().getId() : null;
+        if (saved.isPublished() && saved.isModerated()) {
+            realtimeEventService.publishAfterCommit(() -> realtimeEventService.broadcastProductEvent("product_updated", dto));
+        } else {
+            Long pid = saved.getId();
+            realtimeEventService.publishAfterCommit(() -> {
+                realtimeEventService.broadcastProductDeleted(pid);
+                realtimeEventService.sendToUser(ownerUserId, "product_updated", dto);
+            });
+        }
+        return dto;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> listSellerProducts(Artisan artisan, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 50);
+        Page<Product> result = productRepository.findByArtisanIdOrderByCreatedAtDesc(
+                artisan.getId(), PageRequest.of(safePage, safeSize)
+        );
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("products", result.getContent().stream().map(mapper::toProductDto).toList());
+        response.put("page", result.getNumber());
+        response.put("size", result.getSize());
+        response.put("totalElements", result.getTotalElements());
+        response.put("totalPages", result.getTotalPages());
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getSellerProduct(Artisan artisan, Long id) {
+        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        return mapper.toProductDto(p);
+    }
+
+    @Transactional
+    public Map<String, Object> updateProductForArtisan(Artisan artisan, Long id, Map<String, Object> patch) {
+        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        Map<String, Object> updated = updateProduct(p.getId(), patch);
+        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
+        artisanRepository.save(artisan);
+        return updated;
+    }
+
+    @Transactional
+    public void deleteProductForArtisan(Artisan artisan, Long id) {
+        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        Long pid = p.getId();
+        productRepository.delete(p);
+        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
+        artisanRepository.save(artisan);
+        realtimeEventService.publishAfterCommit(() -> realtimeEventService.broadcastProductDeleted(pid));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> buildGemExportForArtisan(Artisan artisan, Long id) {
+        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        return buildGemExport(p.getId());
     }
 
     @Transactional
@@ -265,9 +336,11 @@ public class ProductService {
         Product p = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
         Artisan artisan = p.getArtisan();
+        Long pid = p.getId();
         productRepository.delete(p);
         artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
         artisanRepository.save(artisan);
+        realtimeEventService.publishAfterCommit(() -> realtimeEventService.broadcastProductDeleted(pid));
     }
 
     @Transactional(readOnly = true)
@@ -302,14 +375,16 @@ public class ProductService {
     }
 
     private String asString(Object o) { return o instanceof String s ? s : null; }
+    private String truncate(String v, int max) { return (v != null && v.length() > max) ? v.substring(0, max) : v; }
     private String defaultString(String v, String fallback) { return (v == null || v.isBlank()) ? fallback : v; }
     private int asInt(Object o, int fallback) {
         if (o instanceof Number n) return n.intValue();
         try { return o != null ? Integer.parseInt(o.toString()) : fallback; } catch (Exception e) { return fallback; }
     }
     private BigDecimal asBigDecimal(Object o, BigDecimal fallback) {
-        if (o instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
-        try { return o != null ? new BigDecimal(o.toString()) : fallback; } catch (Exception e) { return fallback; }
+        if (o == null) return fallback;
+        if (o instanceof BigDecimal bd) return bd;
+        try { return new BigDecimal(o.toString().trim()); } catch (Exception e) { return fallback; }
     }
     private LanguageCode parseLang(String s) {
         if (s == null || s.isBlank()) return null;

@@ -15,8 +15,8 @@ This guide covers setup, endpoints, fallback behavior, honest data boundaries, k
 ```env
 GEMINI_API_KEY=your_google_ai_studio_key
 # Optional overrides (configurable without code changes):
-GEMINI_TEXT_MODEL=gemini-2.5-flash
-GEMINI_VISION_MODEL=gemini-2.5-flash
+GEMINI_TEXT_MODEL=gemini-3.5-flash-lite
+GEMINI_VISION_MODEL=gemini-3.5-flash-lite
 GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
 AI_TIMEOUT_SECONDS=30
 AI_MAX_RETRIES=1

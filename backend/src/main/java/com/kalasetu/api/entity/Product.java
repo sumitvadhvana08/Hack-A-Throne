@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -109,10 +110,10 @@ public class Product {
     @Builder.Default
     private int productionDays = 10;
 
-    @Column(name = "hsn_code", length = 32)
+    @Column(name = "hsn_code", length = 120)
     private String hsnCode;
 
-    @Column(name = "gem_category", length = 160)
+    @Column(name = "gem_category", length = 255)
     private String gemCategory;
 
     @Column(name = "raw_material_cost", nullable = false, precision = 10, scale = 2)
@@ -193,6 +194,11 @@ public class Product {
 
     @Column(name = "pricing_reason", columnDefinition = "TEXT")
     private String pricingReason;
+
+    @Version
+    @Column(name = "version")
+    @Builder.Default
+    private Long version = 0L;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

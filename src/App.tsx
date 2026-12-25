@@ -9,6 +9,7 @@ import { StudioWizard } from "./components/StudioWizard.tsx";
 import { ThemeToggle, type ThemeMode } from "./components/ui/ThemeToggle.tsx";
 import { useAuth } from "./context/AuthContext.tsx";
 import { api } from "./lib/api.ts";
+import { subscribeRealtimeEvents } from "./lib/realtime.ts";
 import {
   enqueueOfflineListing,
   loadOfflineQueue,
@@ -75,6 +76,7 @@ export default function App() {
   const [savedArtisanIds, setSavedArtisanIds] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<ArtisanNotification[]>([]);
   const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
 
   const [language, setLanguage] = useState<LanguageCode>(() => {
     const saved = window.localStorage.getItem("kalasetu_lang");
@@ -176,13 +178,10 @@ export default function App() {
     }
   }, [authLoading, loading, isAuthenticated, pathname, selectedRole, navigate]);
 
-  useEffect(() => {
-    if (authLoading) return;
-    let active = true;
-    api
-      .bootstrap()
-      .then((data) => {
-        if (!active) return;
+  const loadBootstrap = useCallback(
+    async (silent = false) => {
+      try {
+        const data = await api.bootstrap();
         setArtisans(data.artisans || []);
         const backendActiveId = (data as { activeArtisanId?: string | null }).activeArtisanId;
         setActiveArtisanId((prev) => backendActiveId || prev || data.artisans?.[0]?.id || "");
@@ -211,19 +210,113 @@ export default function App() {
         setNotifications(data.notifications || []);
         setGeminiConfigured(Boolean(data.geminiConfigured));
         setLoadError(null);
-      })
-      .catch((err) => {
-        if (active) {
+      } catch (err) {
+        if (!silent) {
           setLoadError(err instanceof Error ? err.message : "Failed to load marketplace data.");
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [authUser, authRole]
+  );
+
+  useEffect(() => {
+    if (authLoading) return;
+    void loadBootstrap(false);
+  }, [authLoading, authUser?.id, authRole, loadBootstrap]);
+
+  // Real-time SSE subscription: live messages, new/updated/deleted products, inquiries, orders & notifications
+  useEffect(() => {
+    if (authLoading) return;
+    const isSellerOrAdmin = authRole === "seller" || authRole === "admin";
+    const unsubscribe = subscribeRealtimeEvents({
+      authenticated: isAuthenticated,
+      onStatusChange: setRealtimeConnected,
+      onReconnect: () => {
+        void loadBootstrap(true);
+      },
+      onEvent: ({ event, data }) => {
+        if (!data || typeof data !== "object") return;
+        if (event === "product_created" || event === "product_updated") {
+          const incoming = data as Product;
+          if (!incoming.id) return;
+          setProducts((prev) => {
+            if (!isSellerOrAdmin && (!incoming.published || !incoming.moderated)) {
+              return prev.filter((p) => p.id !== incoming.id);
+            }
+            const exists = prev.some((p) => p.id === incoming.id);
+            return exists
+              ? prev.map((p) => (p.id === incoming.id ? incoming : p))
+              : [incoming, ...prev];
+          });
+        } else if (event === "product_deleted") {
+          const { id } = data as { id?: string };
+          if (!id) return;
+          setProducts((prev) => prev.filter((p) => p.id !== id));
+        } else if (event === "message") {
+          const msg = data as ChatMessage;
+          if (!msg.id) return;
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === msg.id)) {
+              return prev.map((m) => (m.id === msg.id ? msg : m));
+            }
+            return [...prev, msg];
+          });
+        } else if (event === "messages_read") {
+          const evt = data as { buyerId?: string; artisanId?: string; readerRole?: string };
+          const targetSender = evt.readerRole === "buyer" ? "seller" : "buyer";
+          setMessages((prev) =>
+            prev.map((m) => {
+              const matchesBuyer = !evt.buyerId || m.buyerId === evt.buyerId;
+              const matchesArtisan = !evt.artisanId || m.artisanId === evt.artisanId;
+              return matchesBuyer && matchesArtisan && m.senderRole === targetSender
+                ? { ...m, read: true }
+                : m;
+            })
+          );
+        } else if (event === "inquiry_updated") {
+          const inq = data as BuyerInquiry;
+          if (!inq.id) return;
+          setInquiries((prev) => {
+            const exists = prev.some((i) => i.id === inq.id);
+            return exists
+              ? prev.map((i) => (i.id === inq.id ? inq : i))
+              : [inq, ...prev];
+          });
+        } else if (event === "order_updated") {
+          const ord = data as MarketplaceOrder;
+          if (!ord.id) return;
+          setOrders((prev) => {
+            const exists = prev.some((o) => o.id === ord.id);
+            return exists
+              ? prev.map((o) => (o.id === ord.id ? ord : o))
+              : [ord, ...prev];
+          });
+        } else if (event === "notification") {
+          const notif = data as ArtisanNotification;
+          if (!notif.id) return;
+          setNotifications((prev) => {
+            const exists = prev.some((n) => n.id === notif.id);
+            return exists
+              ? prev.map((n) => (n.id === notif.id ? notif : n))
+              : [notif, ...prev];
+          });
+        }
+      },
+    });
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadBootstrap(true);
+      }
     };
-  }, [authLoading, authUser?.id, authRole]);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [authLoading, isAuthenticated, authUser?.id, authRole, loadBootstrap]);
 
   const fallbackArtisan: Artisan = {
     id: String(authUser?.id || "artisan-demo"),
@@ -261,7 +354,7 @@ export default function App() {
   }, []);
 
   const handleProductCreated = useCallback((product: Product) => {
-    setProducts((prev) => [product, ...prev]);
+    setProducts((prev) => (prev.some((p) => p.id === product.id) ? prev.map((p) => (p.id === product.id ? product : p)) : [product, ...prev]));
   }, []);
 
   const handleProductUpdated = useCallback((product: Product) => {
@@ -273,7 +366,7 @@ export default function App() {
   }, []);
 
   const handleInquiryCreated = useCallback((inq: BuyerInquiry) => {
-    setInquiries((prev) => [inq, ...prev]);
+    setInquiries((prev) => (prev.some((i) => i.id === inq.id) ? prev.map((i) => (i.id === inq.id ? inq : i)) : [inq, ...prev]));
   }, []);
 
   const handleInquiryUpdated = useCallback(
@@ -294,8 +387,24 @@ export default function App() {
   }, []);
 
   const handleMessageSent = useCallback((msg: ChatMessage) => {
-    setMessages((prev) => [...prev, msg]);
+    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev.map((m) => (m.id === msg.id ? msg : m)) : [...prev, msg]));
   }, []);
+
+  const handleMessagesRead = useCallback(
+    (filter: { artisanId?: string; buyerId?: string; readerRole: "buyer" | "seller" }) => {
+      const targetSender = filter.readerRole === "buyer" ? "seller" : "buyer";
+      setMessages((prev) =>
+        prev.map((m) => {
+          const matchArtisan = !filter.artisanId || m.artisanId === filter.artisanId;
+          const matchBuyer = !filter.buyerId || m.buyerId === filter.buyerId;
+          return matchArtisan && matchBuyer && m.senderRole === targetSender
+            ? { ...m, read: true }
+            : m;
+        })
+      );
+    },
+    []
+  );
 
   const handleNotificationRead = useCallback((id: string) => {
     setNotifications((prev) =>
@@ -478,6 +587,8 @@ export default function App() {
           onInquiryUpdated={handleInquiryUpdated}
           onOrderUpdated={handleOrderUpdated}
           onMessageSent={handleMessageSent}
+          onMessagesRead={(buyerId) => handleMessagesRead({ buyerId, artisanId: activeArtisan.id, readerRole: "seller" })}
+          realtimeConnected={realtimeConnected}
           onNotificationRead={handleNotificationRead}
         />
       );
@@ -527,6 +638,8 @@ export default function App() {
           onInquiryCreated={handleInquiryCreated}
           onInquiryUpdated={handleInquiryUpdated}
           onMessageSent={handleMessageSent}
+          onMessagesRead={(artisanId) => handleMessagesRead({ artisanId, readerRole: "buyer" })}
+          realtimeConnected={realtimeConnected}
         />
       );
     }

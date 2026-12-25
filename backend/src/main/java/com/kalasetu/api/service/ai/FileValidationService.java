@@ -22,7 +22,7 @@ import java.util.Arrays;
 public class FileValidationService {
 
     public static final long MAX_IMAGE_BYTES = 8L * 1024 * 1024; // 8 MB
-    public static final int MAX_IMAGE_DIMENSION = 4000;
+    public static final int MAX_IMAGE_DIMENSION = 2048;
     public static final long MAX_AUDIO_BYTES = 5L * 1024 * 1024; // 5 MB
 
     public record ValidatedImage(byte[] bytes, String mimeType, int width, int height, boolean downscaled) {}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -96,6 +96,8 @@ interface BuyerAppProps {
   onInquiryCreated: (inq: BuyerInquiry) => void;
   onInquiryUpdated: (inq: BuyerInquiry, createdOrder?: MarketplaceOrder) => void;
   onMessageSent: (msg: ChatMessage) => void;
+  onMessagesRead?: (artisanId: string) => void;
+  realtimeConnected?: boolean;
 }
 
 const ORDER_STEPS: MarketplaceOrder["status"][] = [
@@ -133,6 +135,8 @@ export function BuyerApp(props: BuyerAppProps) {
     onInquiryCreated,
     onInquiryUpdated,
     onMessageSent,
+    onMessagesRead,
+    realtimeConnected = false,
   } = props;
 
   const auth = useAuth();
@@ -211,6 +215,7 @@ export function BuyerApp(props: BuyerAppProps) {
   const [sendingMsg, setSendingMsg] = useState(false);
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const [translatingId, setTranslatingId] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Profile / Org Profile tab & fields
   const [profileTab, setProfileTab] = useState<"user" | "org">("org");
@@ -587,10 +592,45 @@ export function BuyerApp(props: BuyerAppProps) {
     [artisans, artisanStateFilter, artisanCraftFilter]
   );
 
+  const sortedThreadArtisans = useMemo(() => {
+    return [...artisans].sort((a, b) => {
+      const aMsgs = messages.filter((m) => m.artisanId === a.id);
+      const bMsgs = messages.filter((m) => m.artisanId === b.id);
+      const aLast = aMsgs.length ? new Date(aMsgs[aMsgs.length - 1].createdAt).getTime() : 0;
+      const bLast = bMsgs.length ? new Date(bMsgs[bMsgs.length - 1].createdAt).getTime() : 0;
+      if (bLast !== aLast) return bLast - aLast;
+      return a.name.localeCompare(b.name);
+    });
+  }, [artisans, messages]);
+
+  const unreadMessagesCount = useMemo(
+    () => messages.filter((m) => m.senderRole === "seller" && m.read === false).length,
+    [messages]
+  );
+
   const threadMessages = useMemo(
     () => messages.filter((m) => m.artisanId === activeThreadArtisanId),
     [messages, activeThreadArtisanId]
   );
+
+  useEffect(() => {
+    if (route !== "messages") return;
+    if (!activeThreadArtisanId && sortedThreadArtisans[0]?.id) {
+      setActiveThreadArtisanId(sortedThreadArtisans[0].id);
+      return;
+    }
+    const hasUnread = threadMessages.some((m) => m.senderRole === "seller" && m.read === false);
+    if (activeThreadArtisanId && hasUnread && auth.isAuthenticated && selectedRole === "buyer") {
+      onMessagesRead?.(activeThreadArtisanId);
+      api.markThreadRead(activeThreadArtisanId).catch(() => {});
+    }
+  }, [route, activeThreadArtisanId, sortedThreadArtisans, threadMessages, auth.isAuthenticated, selectedRole, onMessagesRead]);
+
+  useEffect(() => {
+    if (route === "messages") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [route, threadMessages.length, activeThreadArtisanId]);
 
   const pendingCounterCount = inquiries.filter((i) => i.status === "countered").length;
   const openQuotesCount = inquiries.filter(
@@ -721,6 +761,7 @@ export function BuyerApp(props: BuyerAppProps) {
                 buyerProfile={buyerProfile}
                 ordersCount={activeOrdersCount}
                 quotationsCount={openQuotesCount}
+                messagesCount={unreadMessagesCount}
                 savedCount={savedProducts.length}
                 onNavigate={onNavigate}
                 onLogout={onLogout}
@@ -1679,13 +1720,22 @@ export function BuyerApp(props: BuyerAppProps) {
 
         {/* ==================== 8. MESSAGES ==================== */}
         {route === "messages" && (
-          <div className="pallet-glass rounded-[24px] border border-pb-border shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[540px]">
-            <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-pb-border bg-pb-mist/60 p-3 space-y-1.5">
-              <p className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-pb-ink-muted">
-                Artisan Threads
-              </p>
-              {artisans.map((art) => {
-                const count = messages.filter((m) => m.artisanId === art.id).length;
+          <div className="pallet-glass rounded-[24px] border border-pb-border shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[560px]">
+            <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-pb-border bg-pb-mist/60 p-3 space-y-1.5 overflow-y-auto max-h-[560px]">
+              <div className="px-3 py-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-pb-ink-muted">
+                  Artisan Threads
+                </p>
+                {unreadMessagesCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-pb-zest text-[#0c1a3d] text-[10px] font-bold flex items-center justify-center">
+                    {unreadMessagesCount} new
+                  </span>
+                )}
+              </div>
+              {sortedThreadArtisans.map((art) => {
+                const artMsgs = messages.filter((m) => m.artisanId === art.id);
+                const last = artMsgs[artMsgs.length - 1];
+                const unread = artMsgs.filter((m) => m.senderRole === "seller" && m.read === false).length;
                 const active = activeThreadArtisanId === art.id;
                 return (
                   <button
@@ -1702,9 +1752,16 @@ export function BuyerApp(props: BuyerAppProps) {
                       className="w-10 h-10 rounded-xl object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-pb-ink truncate">{art.name}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-pb-ink truncate">{art.name}</p>
+                        {unread > 0 && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-pb-zest text-[#0c1a3d] text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {unread}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-pb-ink-muted truncate">
-                        {art.cluster} · {count} msgs
+                        {last ? last.text : `${art.cluster} · Start chat`}
                       </p>
                     </div>
                   </button>
@@ -1713,17 +1770,33 @@ export function BuyerApp(props: BuyerAppProps) {
             </aside>
 
             <section className="md:col-span-8 flex flex-col">
-              <div className="px-5 py-4 border-b border-pb-border">
-                <p className="text-sm font-bold text-pb-ink">
-                  {artisans.find((a) => a.id === activeThreadArtisanId)?.name || "Select Artisan"}
-                </p>
-                <p className="text-xs text-pb-ink-muted">
-                  Translate any message to read it in{" "}
-                  {LANGUAGES.find((l) => l.code === language)?.englishName}.
-                </p>
+              <div className="px-5 py-4 border-b border-pb-border flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-pb-ink">
+                    {artisans.find((a) => a.id === activeThreadArtisanId)?.name || "Select Artisan"}
+                  </p>
+                  <p className="text-xs text-pb-ink-muted">
+                    Translate any message to read it in{" "}
+                    {LANGUAGES.find((l) => l.code === language)?.englishName}.
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                    realtimeConnected
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                      : "bg-pb-mist text-pb-ink-muted border-pb-border"
+                  }`}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${
+                      realtimeConnected ? "bg-emerald-500 animate-pulse" : "bg-pb-ink-muted"
+                    }`}
+                  />
+                  {realtimeConnected ? "Live" : "Syncing"}
+                </span>
               </div>
 
-              <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[400px]">
+              <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[410px]">
                 {threadMessages.length === 0 ? (
                   <p className="text-sm text-pb-ink-muted text-center py-12">
                     Start a conversation about lead times, custom colors, or packaging.
@@ -1745,13 +1818,19 @@ export function BuyerApp(props: BuyerAppProps) {
                           }`}
                         >
                           <p
-                            className={`text-[10px] font-semibold mb-1 ${
+                            className={`text-[10px] font-semibold mb-1 flex items-center justify-between gap-3 ${
                               mine ? "text-pb-paper/75" : "text-pb-ink-muted"
                             }`}
                           >
-                            {msg.senderName}
+                            <span>{msg.senderName}</span>
+                            <span>
+                              {new Date(msg.createdAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
                           </p>
-                          <p>{msg.text}</p>
+                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                           {translated && (
                             <p
                               className={`mt-2 pt-2 border-t text-xs ${
@@ -1781,6 +1860,7 @@ export function BuyerApp(props: BuyerAppProps) {
                     );
                   })
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
               <form

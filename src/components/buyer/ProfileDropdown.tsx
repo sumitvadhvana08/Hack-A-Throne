@@ -17,6 +17,7 @@ interface ProfileDropdownProps {
   buyerProfile: BuyerProfile;
   ordersCount: number;
   quotationsCount: number;
+  messagesCount?: number;
   savedCount: number;
   onNavigate: (path: string) => void;
   onLogout: () => void;
@@ -26,6 +27,7 @@ export function ProfileDropdown({
   buyerProfile,
   ordersCount,
   quotationsCount,
+  messagesCount = 0,
   savedCount,
   onNavigate,
   onLogout,
@@ -82,11 +84,17 @@ export function ProfileDropdown({
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-paper pl-1.5 pr-3 text-xs font-semibold text-pb-ink shadow-xs transition-colors hover:bg-pb-mist cursor-pointer"
+        className="relative inline-flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-paper pl-1.5 pr-3 text-xs font-semibold text-pb-ink shadow-xs transition-colors hover:bg-pb-mist cursor-pointer"
       >
         <span className="grid size-7 place-items-center rounded-full bg-pb-ink text-[11px] font-bold text-pb-zest">
           {initials}
         </span>
+        {messagesCount > 0 && (
+          <span
+            aria-label={`${messagesCount} unread messages`}
+            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-red-500 ring-2 ring-pb-paper"
+          />
+        )}
         <span className="hidden md:inline max-w-[140px] truncate">
           {displayName}
         </span>
@@ -156,6 +164,7 @@ export function ProfileDropdown({
             <MenuItem
               icon={<MessageSquare className="size-4" />}
               label="Messages"
+              badge={messagesCount}
               onClick={() => go("/buyer/messages")}
             />
             <MenuItem

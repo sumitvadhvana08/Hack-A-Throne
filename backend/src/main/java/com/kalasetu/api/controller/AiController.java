@@ -176,17 +176,22 @@ public class AiController {
                 ? aiJobLogger.logSuccess(userId, "image_analysis", duration)
                 : aiJobLogger.logFallback(userId, "image_analysis", duration, enhanced.method());
 
-        return ResponseEntity.ok(Map.of(
-                "jobId", jobId,
-                "enhancedImageUrl", enhanced.enhancedImageUrl(),
-                "originalImageUrl", enhanced.originalImageUrl(),
-                "method", enhanced.method(),
-                "backgroundRemoved", enhanced.backgroundRemoved(),
-                "colorAccuracyOk", enhanced.colorAccuracyOk(),
-                "width", enhanced.width(),
-                "height", enhanced.height(),
-                "notes", enhanced.notes()
-        ));
+        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.put("jobId", jobId);
+        response.put("enhancedImageUrl", enhanced.enhancedImageUrl());
+        response.put("originalImageUrl", enhanced.originalImageUrl());
+        response.put("method", enhanced.method());
+        response.put("backgroundRemoved", enhanced.backgroundRemoved());
+        response.put("colorAccuracyOk", enhanced.colorAccuracyOk());
+        response.put("sameProductVerified", enhanced.sameProductVerified());
+        response.put("detectedProduct", enhanced.detectedProduct());
+        response.put("quality", enhanced.quality());
+        response.put("warnings", enhanced.warnings());
+        response.put("width", enhanced.width());
+        response.put("height", enhanced.height());
+        response.put("durationMs", enhanced.durationMs());
+        response.put("notes", enhanced.notes());
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping(value = "/ai/transcribe", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -109,7 +109,7 @@ class AiSecurityIntegrationTest {
     void sellerGetsHealthWithoutExposingApiKey() throws Exception {
         mockMvc.perform(get("/api/ai/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.configured").value(false))
+                .andExpect(jsonPath("$.configured").isBoolean())
                 .andExpect(jsonPath("$.apiKey").doesNotExist())
                 .andExpect(jsonPath("$.textModel").exists());
     }

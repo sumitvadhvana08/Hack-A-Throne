@@ -6,6 +6,7 @@ import com.kalasetu.api.security.JwtAuthenticationFilter;
 import com.kalasetu.api.security.OAuth2AuthenticationFailureHandler;
 import com.kalasetu.api.security.OAuth2AuthenticationSuccessHandler;
 import com.kalasetu.api.security.OAuth2RoleCookieFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -65,10 +66,12 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(
                                 "/api/health",
                                 "/api/bootstrap",
                                 "/api/newsletter",
+                                "/api/events/public",
                                 "/api/auth/register",
                                 "/api/auth/login",
                                 "/api/auth/otp/send",
@@ -80,11 +83,15 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/products/**", "/api/artisans/**", "/api/categories", "/uploads/**").permitAll()
                         .requestMatchers("/api/buyer/**").hasRole("BUYER")
+                        .requestMatchers("/api/seller/**").hasRole("SELLER")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/products").hasRole("SELLER")
+                        .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/products/**").hasRole("SELLER")
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/products/**").hasRole("SELLER")
                         .requestMatchers("/api/ai/health").hasAnyRole("SELLER", "ADMIN")
                         .requestMatchers("/api/ai/transcribe", "/api/ai/catalog", "/api/ai/pricing", "/api/ai/analyze-image", "/api/ai/enhance-image").hasAnyRole("SELLER", "ADMIN")
                         .requestMatchers("/api/inquiries/**", "/api/orders/**", "/api/messages/**").hasAnyRole("BUYER", "SELLER", "ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/auth/me", "/api/auth/role").authenticated()
+                        .requestMatchers("/api/auth/me", "/api/auth/role", "/api/events/stream").authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2

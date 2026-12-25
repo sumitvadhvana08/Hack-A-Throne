@@ -1,5 +1,4 @@
-com\kalasetu\api\service\EmailOtpServiceTest.class
-com\kalasetu\api\service\EmailServiceTest.class
 com\kalasetu\api\service\GoogleAuthServiceTest.class
 com\kalasetu\api\controller\AuthControllerTest.class
-com\kalasetu\api\service\InquiryOrderServiceTest.class
+com\kalasetu\api\service\EmailOtpServiceTest.class
+com\kalasetu\api\service\EmailServiceTest.class

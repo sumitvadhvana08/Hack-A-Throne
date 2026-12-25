@@ -14,14 +14,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class AiProperties {
 
     private String apiKey = "";
-    private String textModel = "gemini-2.5-flash";
-    private String visionModel = "gemini-2.5-flash";
+    private String textModel = "gemini-3.5-flash-lite";
+    private String visionModel = "gemini-3.5-flash-lite";
     private String imageModel = "gemini-2.5-flash-image";
     private int timeoutSeconds = 30;
     private int maxRetries = 1;
     private int rateLimitPerHour = 20;
     private String uploadDir = "uploads";
     private String bgRemovalUrl = "";
+    private volatile String lastCallStatus = "not_called";
 
     public boolean isConfigured() {
         return apiKey != null

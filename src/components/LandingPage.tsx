@@ -151,6 +151,24 @@ export function LandingPage({
   const isAuthenticated = auth.isAuthenticated || effectiveRole === "seller" || effectiveRole === "buyer" || effectiveRole === "admin";
   const isAuthLoading = auth.isLoading;
 
+  const handleExploreMarketplace = () => {
+    if (isAuthLoading) return;
+    if (isAuthenticated) {
+      onNavigate(effectiveRole === "buyer" ? "/buyer/explore" : "/marketplace/explore");
+      return;
+    }
+    openAuthModal("login", "buyer");
+  };
+
+  const handleStartAsArtisan = () => {
+    if (isAuthLoading) return;
+    if (isAuthenticated && effectiveRole === "seller") {
+      onNavigate("/seller/dashboard");
+      return;
+    }
+    openAuthModal("login", "seller");
+  };
+
   const navRef = useRef<HTMLElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -1097,10 +1115,10 @@ export function LandingPage({
               Show your craft, list it with voice-first AI Studio, and connect directly with verified buyers — all in your own language.
             </p>
             <div data-hero-fade className="flex flex-wrap items-center justify-center gap-3">
-              <PillButton variant="zest" onClick={() => openAuthModal("login", "seller")}>
+              <PillButton variant="zest" onClick={handleStartAsArtisan}>
                 Start as Artisan
               </PillButton>
-              <PillButton variant="glass" onClick={() => openAuthModal("login", "buyer")}>
+              <PillButton variant="glass" onClick={handleExploreMarketplace}>
                 Explore Marketplace
               </PillButton>
             </div>

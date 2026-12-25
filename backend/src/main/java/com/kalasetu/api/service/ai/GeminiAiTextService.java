@@ -63,6 +63,9 @@ public class GeminiAiTextService implements AiTextService {
         }
 
         String prompt = promptLoader.load("transcribe_audio.txt", Map.of("sourceLanguage", lang));
+        long callStart = System.currentTimeMillis();
+        log.info(">>> [GEMINI CALL] feature=transcribe model={} mimeType={} audioBytes={} lang={}",
+                aiProperties.getTextModel(), mimeType, audioBytes.length, lang);
         try {
             String raw = chatClient.prompt()
                     .user(u -> u
@@ -71,14 +74,18 @@ public class GeminiAiTextService implements AiTextService {
                     .call()
                     .content();
 
+            log.info("<<< [GEMINI RESPONSE] feature=transcribe model={} durationMs={} response={}",
+                    aiProperties.getTextModel(), System.currentTimeMillis() - callStart, preview(raw));
             JsonNode node = parseJson(raw);
             String transcript = node.path("transcript").asText("").trim();
             String detected = normalizeLang(node.path("detectedLanguage").asText(lang));
             Double confidence = node.has("confidence") && node.path("confidence").isNumber()
                     ? node.path("confidence").asDouble() : null;
 
+            aiProperties.setLastCallStatus("200_ok");
             return new TranscribeResult(transcript, detected, confidence, "gemini", null);
         } catch (Exception ex) {
+            aiProperties.setLastCallStatus("error_" + ex.getClass().getSimpleName());
             log.warn("Gemini transcription failed, returning fallback: {}", ex.getClass().getSimpleName());
             return new TranscribeResult(
                     "",
@@ -117,6 +124,10 @@ public class GeminiAiTextService implements AiTextService {
                         ? prompt
                         : prompt + "\n\nIMPORTANT: Your previous response was not valid JSON. Return ONLY valid raw JSON matching the exact schema.";
 
+                long callStart = System.currentTimeMillis();
+                log.info(">>> [GEMINI CALL] feature=catalog model={} attempt={}/{} category={} lang={} hasImage={}",
+                        aiProperties.getTextModel(), attempt, maxAttempts, request.category(), lang, imageBytes != null);
+
                 String raw = chatClient.prompt()
                         .user(u -> {
                             u.text(finalPrompt);
@@ -127,10 +138,16 @@ public class GeminiAiTextService implements AiTextService {
                         .call()
                         .content();
 
-                return postProcessor.parseAndValidate(raw, sourceTextForCheck, "gemini");
+                log.info("<<< [GEMINI RESPONSE] feature=catalog model={} attempt={}/{} durationMs={} response={}",
+                        aiProperties.getTextModel(), attempt, maxAttempts, System.currentTimeMillis() - callStart, preview(raw));
+                CatalogResult parsed = postProcessor.parseAndValidate(raw, sourceTextForCheck, "gemini");
+                aiProperties.setLastCallStatus("200_ok");
+                return parsed;
             } catch (IllegalArgumentException parseEx) {
+                aiProperties.setLastCallStatus("parse_error");
                 log.warn("Gemini catalog JSON validation failed on attempt {}/{}", attempt, maxAttempts);
             } catch (Exception ex) {
+                aiProperties.setLastCallStatus("error_" + ex.getClass().getSimpleName());
                 log.warn("Gemini catalog call failed on attempt {}/{}: {}", attempt, maxAttempts, ex.getClass().getSimpleName());
                 break;
             }
@@ -175,5 +192,11 @@ public class GeminiAiTextService implements AiTextService {
         if ((b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
         if (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E') return "image/webp";
         return null;
+    }
+
+    private String preview(String raw) {
+        if (raw == null) return "null";
+        String clean = raw.replaceAll("\\s+", " ").trim();
+        return clean.length() > 350 ? clean.substring(0, 350) + "..." : clean;
     }
 }

@@ -114,11 +114,17 @@ public class GeminiPricingAiService implements PricingAiService {
                         ? prompt
                         : prompt + "\n\nIMPORTANT: Return ONLY valid JSON matching the exact schema.";
 
+                long callStart = System.currentTimeMillis();
+                log.info(">>> [GEMINI CALL] feature=pricing model={} attempt={}/{} category={} floorCost={} comparables={}",
+                        aiProperties.getTextModel(), attempt, maxAttempts, category.name(), Math.round(costs.floorCost()), stats.count());
+
                 String raw = chatClient.prompt()
                         .user(finalPrompt)
                         .call()
                         .content();
 
+                log.info("<<< [GEMINI RESPONSE] feature=pricing model={} attempt={}/{} durationMs={} response={}",
+                        aiProperties.getTextModel(), attempt, maxAttempts, System.currentTimeMillis() - callStart, preview(raw));
                 JsonNode node = parseJson(raw);
                 String tier = node.path("qualityTier").asText("standard");
                 double adj = node.path("adjustmentPct").asDouble(defaultTrendAdj);
@@ -137,12 +143,14 @@ public class GeminiPricingAiService implements PricingAiService {
                 }
                 if (tips.isEmpty()) tips = defaultTips;
 
+                aiProperties.setLastCallStatus("200_ok");
                 return pricingEngine.buildResult(
                         costs, topComparables, stats,
                         tier, adj, reasonEn, reasonHi, tips,
                         "gemini+benchmarks"
                 );
             } catch (Exception ex) {
+                aiProperties.setLastCallStatus("error_" + ex.getClass().getSimpleName());
                 log.warn("Gemini pricing analysis failed on attempt {}/{}: {}", attempt, maxAttempts, ex.getClass().getSimpleName());
             }
         }
@@ -230,5 +238,11 @@ public class GeminiPricingAiService implements PricingAiService {
 
     private String safe(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    private String preview(String raw) {
+        if (raw == null) return "null";
+        String clean = raw.replaceAll("\\s+", " ").trim();
+        return clean.length() > 350 ? clean.substring(0, 350) + "..." : clean;
     }
 }

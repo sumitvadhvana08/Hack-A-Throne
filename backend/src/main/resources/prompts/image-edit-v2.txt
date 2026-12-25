@@ -1,0 +1,5 @@
+Edit the provided reference photo (input_image_0) into a clean, professional e-commerce studio photograph of this exact {{productType}}.
+Keep the {{productType}} in input_image_0 completely unchanged: preserve the exact shape, proportions, silhouette, {{patternDescription}}, colors ({{colorNames}}), texture, glaze or weave, and camera angle.
+Remove only the original background and clutter. Place the exact same {{productType}} centered with even 9% margins on a seamless {{backdropDescription}} studio backdrop with soft, even daylight studio lighting and a subtle natural contact shadow beneath the base.
+Output a sharp, crisp {{aspectRatio}} product photo. Do NOT replace the object, do NOT redesign any motif, and do NOT add text, logos, hands, props, or extra items.
+{{lightingLine}}

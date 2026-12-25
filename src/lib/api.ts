@@ -328,6 +328,39 @@ export const api = {
       body: JSON.stringify({ artisanId: Number(artisanId) }),
     }),
 
+  getSellerMessageThreads: () =>
+    requestJson<{
+      threads: Array<{
+        threadId: string;
+        buyerId: string;
+        buyerOrg: string;
+        unreadCount: number;
+        lastMessage: ChatMessage;
+      }>;
+    }>("/api/seller/messages/threads"),
+
+  sendSellerMessage: (payload: {
+    buyerId: string;
+    productId?: string;
+    text: string;
+    language: LanguageCode;
+  }) =>
+    requestJson<{ message: ChatMessage }>("/api/seller/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        buyerId: Number(payload.buyerId),
+        productId: payload.productId ? Number(payload.productId) : null,
+        text: payload.text,
+        language: payload.language,
+      }),
+    }),
+
+  markSellerThreadRead: (buyerId: string) =>
+    requestJson<{ markedRead: number }>("/api/seller/messages/read", {
+      method: "POST",
+      body: JSON.stringify({ buyerId: Number(buyerId) }),
+    }),
+
   sendMessage: (payload: {
     artisanId: string;
     artisanName?: string;
@@ -424,11 +457,15 @@ export const api = {
       jobId: string;
       enhancedImageUrl: string;
       originalImageUrl: string;
-      method: "gemini_image" | "java_basic";
+      method: "gemini_image" | "cloudflare_flux" | "java_cutout" | "java_basic";
       backgroundRemoved: boolean;
       colorAccuracyOk: boolean;
+      sameProductVerified?: boolean;
+      detectedProduct?: { type: string; category: string; confidence: number };
+      warnings?: string[];
       width: number;
       height: number;
+      durationMs?: number;
       notes: string[];
     }>("/api/ai/enhance-image", form, { signal: payload.signal });
     return {
@@ -465,6 +502,8 @@ export const api = {
       method: enhancedRes.method,
       backgroundRemoved: enhancedRes.backgroundRemoved,
       colorAccuracyOk: enhancedRes.colorAccuracyOk,
+      sameProductVerified: enhancedRes.sameProductVerified ?? true,
+      warnings: enhancedRes.warnings ?? [],
       enhancedImageUrl: enhancedRes.enhancedImageUrl,
       originalImageUrl: enhancedRes.originalImageUrl,
       message: enhancedRes.notes?.[0] || "Basic enhancement applied",

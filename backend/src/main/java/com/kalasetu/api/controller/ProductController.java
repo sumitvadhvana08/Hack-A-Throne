@@ -69,15 +69,25 @@ public class ProductController {
 
     @PatchMapping("/{id}")
     public ResponseEntity<Map<String, Object>> update(
+            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long id,
             @RequestBody Map<String, Object> patch
     ) {
-        return ResponseEntity.ok(Map.of("product", productService.updateProduct(id, patch)));
+        User user = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+        Artisan artisan = profileService.ensureArtisanProfile(user);
+        return ResponseEntity.ok(Map.of("product", productService.updateProductForArtisan(artisan, id, patch)));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> delete(@PathVariable Long id) {
-        productService.deleteProduct(id);
+    public ResponseEntity<Map<String, Object>> delete(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        User user = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+        Artisan artisan = profileService.ensureArtisanProfile(user);
+        productService.deleteProductForArtisan(artisan, id);
         return ResponseEntity.ok(Map.of("deleted", true));
     }
 

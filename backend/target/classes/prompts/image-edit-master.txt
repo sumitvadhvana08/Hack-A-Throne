@@ -1,0 +1,32 @@
+TASK: Edit the provided photograph. This is a PHOTO EDIT, not image generation.
+Do not create a new image of a similar object.
+
+PRODUCT (from analysis, treat as ground truth): {{productType}}.
+Pattern and detail to preserve: {{patternDescription}}.
+Dominant colors to preserve: {{dominantColors}}.
+Shape and silhouette to preserve: {{shapeDescription}}.
+
+DO:
+1. Cut out the product exactly as it appears and place it on a clean, seamless,
+   evenly lit {{backdropDescription}} studio backdrop with a soft, subtle contact
+   shadow beneath it.
+2. Remove the original background, clutter, floor, wall, hands and other objects.
+3. Correct exposure and white balance so colors look true to life, as in daylight.
+   Gently reduce noise. Do not stylize, filter or retouch the product itself.
+4. Center the product, with a consistent margin of about 8 to 10 percent on every
+   side, in a {{aspectRatio}} frame. Keep the whole product fully visible with
+   nothing cropped.
+
+{{categoryAddendum}}
+
+DO NOT (strict):
+- Do NOT change the product's identity, type, shape, size ratio, pattern, motifs,
+  text, logos, texture, weave, glaze, stitching, color or number of parts.
+- Do NOT add, remove, replace, redraw or "improve" any part of the product.
+- Do NOT replace the product with any other object, even a similar one.
+- Do NOT add people, models, hands, props, plants, text, borders, watermarks or logos.
+- Do NOT change the camera angle or perspective of the product.
+- Do NOT oversaturate, apply HDR looks or beauty filters.
+
+If you cannot do this while keeping the product identical, return the original
+product unchanged on the clean backdrop instead.

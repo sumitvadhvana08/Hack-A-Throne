@@ -14,10 +14,13 @@ import com.kalasetu.api.exception.BadRequestException;
 import com.kalasetu.api.exception.ConflictException;
 import com.kalasetu.api.exception.ResourceNotFoundException;
 import com.kalasetu.api.repository.ArtisanNotificationRepository;
+import com.kalasetu.api.repository.ArtisanRepository;
 import com.kalasetu.api.repository.BuyerInquiryRepository;
 import com.kalasetu.api.repository.MarketplaceOrderRepository;
 import com.kalasetu.api.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +40,9 @@ public class InquiryOrderService {
     private final MarketplaceOrderRepository orderRepository;
     private final ProductRepository productRepository;
     private final ArtisanNotificationRepository notificationRepository;
+    private final ArtisanRepository artisanRepository;
     private final MarketplaceDtoMapper mapper;
+    private final RealtimeEventService realtimeEventService;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listBuyerInquiries(BuyerProfile buyer, String statusFilter) {
@@ -81,15 +86,22 @@ public class InquiryOrderService {
                 ? req.deliveryLocation().trim()
                 : (buyer.getLocation() != null && !buyer.getLocation().isBlank() ? buyer.getLocation() : "India");
 
+        String titleEn = product.getTitleEn() != null ? product.getTitleEn() : "Craft Item";
+        String titleHi = product.getTitleHi() != null ? product.getTitleHi() : titleEn;
+        String buyerName = buyer.getContactPerson() != null && !buyer.getContactPerson().isBlank()
+                ? buyer.getContactPerson().trim() : "Buyer";
+        String organization = buyer.getBusinessName() != null && !buyer.getBusinessName().isBlank()
+                ? buyer.getBusinessName().trim() : buyerName;
+
         BuyerInquiry inq = BuyerInquiry.builder()
                 .product(product)
-                .productTitle(product.getTitleEn())
+                .productTitle(titleEn)
                 .productImage(product.getImageUrl())
                 .artisan(product.getArtisan())
-                .artisanName(product.getArtisanName())
+                .artisanName(product.getArtisanName() != null ? product.getArtisanName() : "Artisan")
                 .buyer(buyer)
-                .buyerName(buyer.getContactPerson())
-                .organization(buyer.getBusinessName())
+                .buyerName(buyerName)
+                .organization(organization)
                 .buyerType(req.buyerType() != null && !req.buyerType().isBlank() ? req.buyerType().trim() : "b2b_retailer")
                 .quantity(req.quantity())
                 .offeredPricePerUnit(req.offeredPricePerUnit())
@@ -108,21 +120,31 @@ public class InquiryOrderService {
                 .build());
 
         BuyerInquiry saved = inquiryRepository.save(inq);
-        product.setInquiriesCount(product.getInquiriesCount() + 1);
-        productRepository.save(product);
+        // Atomic counter update avoids @Version conflicts or NULL version issues on legacy rows
+        productRepository.incrementInquiriesCount(product.getId());
 
-        notificationRepository.save(ArtisanNotification.builder()
+        Map<String, String> notifMessages = new LinkedHashMap<>();
+        notifMessages.put("en", "New RFQ for " + titleEn + " (" + req.quantity() + " units)");
+        notifMessages.put("hi", titleHi + " के लिए नया ऑर्डर पूछताछ");
+        notifMessages.put("gu", titleEn + " માટે નવી પૂછપરછ");
+
+        ArtisanNotification notif = notificationRepository.save(ArtisanNotification.builder()
                 .artisan(product.getArtisan())
                 .type("inquiry")
                 .titleKey("newInquiry")
-                .messagesJson(mapper.toJson(Map.of(
-                        "en", "New RFQ for " + product.getTitleEn() + " (" + req.quantity() + " units)",
-                        "hi", product.getTitleHi() + " के लिए नया ऑर्डर पूछताछ",
-                        "gu", product.getTitleEn() + " માટે નવી પૂછપરછ"
-                )))
+                .messagesJson(mapper.toJson(notifMessages))
                 .build());
 
-        return mapper.toInquiryDto(saved);
+        Map<String, Object> inqDto = mapper.toInquiryDto(saved);
+        Map<String, Object> notifDto = mapper.toNotificationDto(notif);
+        Long buyerUserId = buyer.getUser() != null ? buyer.getUser().getId() : null;
+        Long sellerUserId = product.getArtisan().getUser() != null ? product.getArtisan().getUser().getId() : null;
+        realtimeEventService.publishAfterCommit(() -> {
+            sendPair(buyerUserId, sellerUserId, "inquiry_updated", inqDto);
+            realtimeEventService.sendToUser(sellerUserId, "notification", notifDto);
+        });
+
+        return inqDto;
     }
 
     /**
@@ -149,11 +171,8 @@ public class InquiryOrderService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getArtisanInquiry(Artisan artisan, Long inquiryId) {
-        BuyerInquiry inq = inquiryRepository.findById(inquiryId)
+        BuyerInquiry inq = inquiryRepository.findByIdAndArtisanId(inquiryId, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found."));
-        if (inq.getArtisan() == null || !inq.getArtisan().getId().equals(artisan.getId())) {
-            throw new AccessDeniedException("You do not have permission to access this quotation.");
-        }
         return mapper.toInquiryDto(inq);
     }
 
@@ -164,25 +183,119 @@ public class InquiryOrderService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> getArtisanOrder(Artisan artisan, Long orderId) {
-        MarketplaceOrder order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found."));
-        if (order.getArtisan() == null || !order.getArtisan().getId().equals(artisan.getId())) {
-            throw new AccessDeniedException("You do not have permission to view this order.");
+    public Map<String, Object> listSellerInquiries(Artisan artisan, String statusFilter, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 50);
+        PageRequest pageable = PageRequest.of(safePage, safeSize);
+        Page<BuyerInquiry> result = (statusFilter != null && !statusFilter.isBlank() && !"all".equalsIgnoreCase(statusFilter))
+                ? inquiryRepository.findByArtisanIdAndStatusOrderByCreatedAtDesc(artisan.getId(), statusFilter.trim().toLowerCase(), pageable)
+                : inquiryRepository.findByArtisanIdOrderByCreatedAtDesc(artisan.getId(), pageable);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("inquiries", result.getContent().stream().map(mapper::toInquiryDto).toList());
+        res.put("page", result.getNumber());
+        res.put("size", result.getSize());
+        res.put("totalElements", result.getTotalElements());
+        res.put("totalPages", result.getTotalPages());
+        return res;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> listSellerOrders(Artisan artisan, String statusFilter, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 50);
+        PageRequest pageable = PageRequest.of(safePage, safeSize);
+        Page<MarketplaceOrder> result;
+        if (statusFilter != null && !statusFilter.isBlank() && !"all".equalsIgnoreCase(statusFilter)) {
+            OrderStatus st;
+            try {
+                st = OrderStatus.valueOf(statusFilter.trim().toLowerCase());
+            } catch (IllegalArgumentException ex) {
+                throw new BadRequestException("Invalid order status: " + statusFilter);
+            }
+            result = orderRepository.findByArtisanIdAndStatusOrderByCreatedAtDesc(artisan.getId(), st, pageable);
+        } else {
+            result = orderRepository.findByArtisanIdOrderByCreatedAtDesc(artisan.getId(), pageable);
         }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("orders", result.getContent().stream().map(mapper::toOrderDto).toList());
+        res.put("page", result.getNumber());
+        res.put("size", result.getSize());
+        res.put("totalElements", result.getTotalElements());
+        res.put("totalPages", result.getTotalPages());
+        return res;
+    }
+
+    @Transactional
+    public Map<String, Object> updateOrderStatusForArtisan(Artisan artisan, Long orderId, String nextStatusRaw) {
+        MarketplaceOrder order = orderRepository.findByIdAndArtisanId(orderId, artisan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found."));
+        OrderStatus next;
+        try {
+            next = OrderStatus.valueOf(nextStatusRaw.trim().toLowerCase());
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("status must be confirmed, in_production, shipped, or completed.");
+        }
+        OrderStatus current = order.getStatus();
+        if (current == next) {
+            return mapper.toOrderDto(order);
+        }
+        boolean allowed = switch (current) {
+            case confirmed -> next == OrderStatus.in_production || next == OrderStatus.shipped;
+            case in_production -> next == OrderStatus.shipped || next == OrderStatus.completed;
+            case shipped -> next == OrderStatus.completed;
+            case completed -> false;
+        };
+        if (!allowed) {
+            throw new ConflictException("Invalid order status transition from " + current + " to " + next + ".");
+        }
+        order.setStatus(next);
+        MarketplaceOrder saved = orderRepository.save(order);
+
+        if (next == OrderStatus.completed) {
+            artisan.setCompletedOrders(artisan.getCompletedOrders() + 1);
+            BigDecimal currentRev = artisan.getMonthlyRevenue() == null ? BigDecimal.ZERO : artisan.getMonthlyRevenue();
+            BigDecimal orderAmt = saved.getTotalAmount() == null ? BigDecimal.ZERO : saved.getTotalAmount();
+            artisan.setMonthlyRevenue(currentRev.add(orderAmt));
+            artisanRepository.save(artisan);
+        }
+
+        ArtisanNotification notif = notificationRepository.save(ArtisanNotification.builder()
+                .artisan(artisan)
+                .type("order")
+                .titleKey("orderStatusUpdated")
+                .messagesJson(mapper.toJson(Map.of(
+                        "en", "Order " + saved.getOrderNumber() + " moved to " + next.name(),
+                        "hi", "ऑर्डर " + saved.getOrderNumber() + " की स्थिति " + next.name() + " हुई"
+                )))
+                .build());
+
+        Map<String, Object> orderDto = mapper.toOrderDto(saved);
+        Map<String, Object> notifDto = mapper.toNotificationDto(notif);
+        Long sellerUserId = artisan.getUser() != null ? artisan.getUser().getId() : null;
+        Long buyerUserId = saved.getBuyer() != null && saved.getBuyer().getUser() != null
+                ? saved.getBuyer().getUser().getId() : null;
+        realtimeEventService.publishAfterCommit(() -> {
+            sendPair(buyerUserId, sellerUserId, "order_updated", orderDto);
+            realtimeEventService.sendToUser(sellerUserId, "notification", notifDto);
+        });
+
+        return orderDto;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getArtisanOrder(Artisan artisan, Long orderId) {
+        MarketplaceOrder order = orderRepository.findByIdAndArtisanId(orderId, artisan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found."));
         return mapper.toOrderDto(order);
     }
 
     /**
-     * Reusable seller-side transition (checks artisan ownership when called by authenticated seller).
+     * Reusable seller-side transition (returns 404 when owned by another artisan).
      */
     @Transactional
     public Map<String, Object> sellerRespond(Artisan artisan, Long inquiryId, RespondInquiryRequest req) {
-        BuyerInquiry inq = inquiryRepository.findById(inquiryId)
+        BuyerInquiry inq = inquiryRepository.findByIdAndArtisanId(inquiryId, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found."));
-        if (inq.getArtisan() == null || !inq.getArtisan().getId().equals(artisan.getId())) {
-            throw new AccessDeniedException("You do not have permission to respond to this quotation.");
-        }
         String targetStatus = normalizeAction(req.action());
         if ("accepted".equals(inq.getStatus()) || "declined".equals(inq.getStatus())) {
             throw new ConflictException("Cannot modify a closed quotation (status: " + inq.getStatus() + ").");
@@ -238,7 +351,14 @@ public class InquiryOrderService {
         BuyerInquiry saved = inquiryRepository.save(inq);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("inquiry", mapper.toInquiryDto(saved));
+        Map<String, Object> inqDto = mapper.toInquiryDto(saved);
+        result.put("inquiry", inqDto);
+
+        Long buyerUserId = saved.getBuyer() != null && saved.getBuyer().getUser() != null
+                ? saved.getBuyer().getUser().getId() : null;
+        Long sellerUserId = saved.getArtisan().getUser() != null ? saved.getArtisan().getUser().getId() : null;
+        Map<String, Object> orderDtoRef = null;
+        Map<String, Object> notifDtoRef = null;
 
         if ("accepted".equals(status)) {
             if (orderRepository.findByInquiryId(saved.getId()).isPresent()) {
@@ -267,7 +387,7 @@ public class InquiryOrderService {
                     .status(OrderStatus.confirmed)
                     .build());
 
-            notificationRepository.save(ArtisanNotification.builder()
+            ArtisanNotification notif = notificationRepository.save(ArtisanNotification.builder()
                     .artisan(saved.getArtisan())
                     .type("order")
                     .titleKey("orderConfirmed")
@@ -278,8 +398,18 @@ public class InquiryOrderService {
                     )))
                     .build());
 
-            result.put("createdOrder", mapper.toOrderDto(order));
+            orderDtoRef = mapper.toOrderDto(order);
+            notifDtoRef = mapper.toNotificationDto(notif);
+            result.put("createdOrder", orderDtoRef);
         }
+
+        final Map<String, Object> orderDto = orderDtoRef;
+        final Map<String, Object> notifDto = notifDtoRef;
+        realtimeEventService.publishAfterCommit(() -> {
+            sendPair(buyerUserId, sellerUserId, "inquiry_updated", inqDto);
+            if (orderDto != null) sendPair(buyerUserId, sellerUserId, "order_updated", orderDto);
+            if (notifDto != null) realtimeEventService.sendToUser(sellerUserId, "notification", notifDto);
+        });
         return result;
     }
 
@@ -309,7 +439,20 @@ public class InquiryOrderService {
         MarketplaceOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found."));
         order.setStatus(OrderStatus.valueOf(statusRaw.trim().toLowerCase()));
-        return mapper.toOrderDto(orderRepository.save(order));
+        MarketplaceOrder saved = orderRepository.save(order);
+        Map<String, Object> orderDto = mapper.toOrderDto(saved);
+        Long sellerUserId = saved.getArtisan().getUser() != null ? saved.getArtisan().getUser().getId() : null;
+        Long buyerUserId = saved.getBuyer() != null && saved.getBuyer().getUser() != null
+                ? saved.getBuyer().getUser().getId() : null;
+        realtimeEventService.publishAfterCommit(() -> sendPair(buyerUserId, sellerUserId, "order_updated", orderDto));
+        return orderDto;
+    }
+
+    private void sendPair(Long buyerUserId, Long sellerUserId, String eventName, Object payload) {
+        realtimeEventService.sendToUser(buyerUserId, eventName, payload);
+        if (sellerUserId != null && !sellerUserId.equals(buyerUserId)) {
+            realtimeEventService.sendToUser(sellerUserId, eventName, payload);
+        }
     }
 
     private void assertBuyerOwnsInquiry(BuyerProfile buyer, BuyerInquiry inq) {

@@ -1,5 +1,6 @@
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\config\AiProperties.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\config\AuthProperties.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\config\CloudflareProperties.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\config\CorsConfig.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\config\DevDataSeeder.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\config\MailConfig.java
@@ -16,6 +17,8 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\controller\MessageNotificationController.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\controller\ProductController.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\controller\ProfileController.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\controller\RealtimeEventController.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\controller\SellerController.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\ai\CatalogRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\ai\CatalogResult.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\ai\ImageAnalysisResult.java
@@ -34,6 +37,10 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\RegisterRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\RespondInquiryRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\SelectRoleRequest.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\seller\OrderStatusUpdateRequest.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\seller\SellerDashboardResponse.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\seller\SellerMessageRequest.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\seller\SellerProfileUpdateRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\SendMessageRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\SendOtpRequest.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\dto\UserResponse.java
@@ -94,17 +101,20 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\AiTextService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\CatalogFallbackGenerator.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\CatalogPostProcessor.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\CloudflareImageService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\FileValidationService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\GeminiAiTextService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\GeminiImageEnhancementService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\GeminiPricingAiService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\ImageEnhancementService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\ImageStorageService.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\ImageVerificationGate.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\LocalImagePipeline.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\LocalImageStorageService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\PricingAiService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\PricingEngine.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\PromptLoader.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ai\Tier2BgRemovalClient.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\AuthService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\BuyerAiService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\DefaultBuyerAiService.java
@@ -117,3 +127,4 @@ C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\PricingService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ProductService.java
 C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\ProfileService.java
+C:\Users\LENOVO LOQ\Downloads\HackThrone\Kalasetu-main\Kalasetu-main\backend\src\main\java\com\kalasetu\api\service\RealtimeEventService.java

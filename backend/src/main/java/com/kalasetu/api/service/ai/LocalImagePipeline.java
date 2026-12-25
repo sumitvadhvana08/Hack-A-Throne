@@ -139,6 +139,234 @@ public class LocalImagePipeline {
         return new LocalMetrics(lightingScore, blurScore, qualityScore, cluttered, dominantColors, issues, tips);
     }
 
+    /**
+     * Composites a transparent ARGB product cutout (from Tier 2 rembg or flood-fill)
+     * onto a subtle radial-gradient studio backdrop with 8-10% margin and soft contact shadow.
+     */
+    public BufferedImage composeStudioFromAlpha(BufferedImage rgba, String backdrop, String aspectRatio, int outputSize) {
+        int clampedSize = Math.max(512, Math.min(2048, outputSize));
+        int[] dims = resolveDimensions(aspectRatio, clampedSize);
+        int targetW = dims[0];
+        int targetH = dims[1];
+
+        BufferedImage tight = cropToAlphaBounds(rgba);
+        BufferedImage canvas = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // Subtle radial gradient studio backdrop (brighter center, gently shaded edges)
+        Color centerColor = backdropColor(backdrop);
+        Color edgeColor = new Color(
+                Math.max(0, centerColor.getRed() - 14),
+                Math.max(0, centerColor.getGreen() - 14),
+                Math.max(0, centerColor.getBlue() - 14)
+        );
+        java.awt.RadialGradientPaint paint = new java.awt.RadialGradientPaint(
+                targetW / 2.0f, targetH * 0.45f,
+                Math.max(targetW, targetH) * 0.72f,
+                new float[]{0.0f, 1.0f},
+                new Color[]{centerColor, edgeColor}
+        );
+        g.setPaint(paint);
+        g.fillRect(0, 0, targetW, targetH);
+
+        int marginX = (int) Math.round(targetW * 0.09);
+        int marginY = (int) Math.round(targetH * 0.09);
+        int maxDrawW = targetW - 2 * marginX;
+        int maxDrawH = targetH - 2 * marginY;
+
+        double scale = Math.min((double) maxDrawW / tight.getWidth(), (double) maxDrawH / tight.getHeight());
+        int drawW = Math.max(1, (int) Math.round(tight.getWidth() * scale));
+        int drawH = Math.max(1, (int) Math.round(tight.getHeight() * scale));
+        int dx = (targetW - drawW) / 2;
+        int dy = (targetH - drawH) / 2;
+
+        // Soft elliptical contact shadow beneath product base
+        g.setColor(new Color(0, 0, 0, 28));
+        int shadowW = (int) Math.round(drawW * 0.58);
+        int shadowH = Math.max(10, (int) Math.round(targetH * 0.026));
+        g.fillOval((targetW - shadowW) / 2, Math.min(targetH - shadowH - 4, dy + drawH - shadowH / 2), shadowW, shadowH);
+
+        g.drawImage(tight, dx, dy, drawW, drawH, null);
+        g.dispose();
+        return canvas;
+    }
+
+    private BufferedImage cropToAlphaBounds(BufferedImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int alpha = (img.getRGB(x, y) >> 24) & 0xFF;
+                if (alpha > 20) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX <= minX || maxY <= minY) return img;
+        return img.getSubimage(minX, minY, (maxX - minX) + 1, (maxY - minY) + 1);
+    }
+
+    public record StageDOutcome(BufferedImage image, String method, boolean backgroundRemoved, List<String> notes) {}
+
+    /**
+     * Stage D: Safe product-preserving enhancement.
+     * - Uniform border background -> border-seeded flood-fill cutout + feathered edge + soft drop shadow (java_cutout).
+     * - Complex background -> never fakes a cutout; runs gentle auto-levels, white balance, and studio framing (java_basic).
+     */
+    public StageDOutcome enhanceWithSafeCutout(BufferedImage original, String backdrop, String aspectRatio, int outputSize) {
+        int clampedSize = Math.max(512, Math.min(1600, outputSize));
+        int[] dims = resolveDimensions(aspectRatio, clampedSize);
+        int targetW = dims[0];
+        int targetH = dims[1];
+
+        BufferedImage balanced = applyGentleAutoLevelsAndWhiteBalance(original);
+        BorderStats border = sampleBorder(balanced);
+        List<String> notes = new ArrayList<>();
+
+        boolean uniformBg = border.stdDev() <= 28.0;
+        BufferedImage foreground = balanced;
+        String method = "java_basic";
+        boolean bgRemoved = false;
+
+        if (uniformBg) {
+            BufferedImage cutout = floodFillCutout(balanced, border.r(), border.g(), border.b(), 36.0);
+            if (cutout != null) {
+                foreground = cutout;
+                method = "java_cutout";
+                bgRemoved = true;
+                notes.add("Clean studio cutout applied from uniform background with soft drop shadow.");
+            } else {
+                notes.add("Background could not be cleanly separated; applied safe basic enhancement.");
+            }
+        } else {
+            notes.add("Complex background detected; kept original product framing with lighting & white-balance enhancement.");
+        }
+
+        // Paint seamless studio backdrop
+        BufferedImage canvas = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        g.setColor(backdropColor(backdrop));
+        g.fillRect(0, 0, targetW, targetH);
+
+        int marginX = (int) Math.round(targetW * 0.08);
+        int marginY = (int) Math.round(targetH * 0.08);
+        int maxDrawW = targetW - 2 * marginX;
+        int maxDrawH = targetH - 2 * marginY;
+
+        double scale = Math.min((double) maxDrawW / foreground.getWidth(), (double) maxDrawH / foreground.getHeight());
+        int drawW = Math.max(1, (int) Math.round(foreground.getWidth() * scale));
+        int drawH = Math.max(1, (int) Math.round(foreground.getHeight() * scale));
+        int dx = (targetW - drawW) / 2;
+        int dy = (targetH - drawH) / 2;
+
+        if (bgRemoved) {
+            // Subtle elliptical contact shadow beneath the product
+            g.setColor(new Color(0, 0, 0, 26));
+            int shadowW = (int) Math.round(drawW * 0.56);
+            int shadowH = Math.max(8, (int) Math.round(targetH * 0.028));
+            g.fillOval((targetW - shadowW) / 2, Math.min(targetH - shadowH - 4, dy + drawH - shadowH / 2), shadowW, shadowH);
+        }
+
+        g.drawImage(foreground, dx, dy, drawW, drawH, null);
+        g.dispose();
+        return new StageDOutcome(canvas, method, bgRemoved, notes);
+    }
+
+    private record BorderStats(double r, double g, double b, double stdDev) {}
+
+    private BorderStats sampleBorder(BufferedImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        double rSum = 0, gSum = 0, bSum = 0, lumSum = 0, lumSqSum = 0;
+        int n = 0;
+        for (int x = 0; x < w; x += Math.max(1, w / 80)) {
+            for (int y : new int[]{0, Math.min(h - 1, 2), Math.max(0, h - 3), h - 1}) {
+                int rgb = img.getRGB(x, y);
+                int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+                double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                rSum += r; gSum += g; bSum += b;
+                lumSum += lum; lumSqSum += lum * lum;
+                n++;
+            }
+        }
+        if (n == 0) return new BorderStats(240, 240, 240, 50);
+        double meanLum = lumSum / n;
+        double std = Math.sqrt(Math.max(0, (lumSqSum / n) - meanLum * meanLum));
+        return new BorderStats(rSum / n, gSum / n, bSum / n, std);
+    }
+
+    private BufferedImage floodFillCutout(BufferedImage src, double bgR, double bgG, double bgB, double tol) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        boolean[] bgMask = new boolean[w * h];
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+
+        for (int x = 0; x < w; x++) {
+            queue.add(x);
+            queue.add((h - 1) * w + x);
+        }
+        for (int y = 0; y < h; y++) {
+            queue.add(y * w);
+            queue.add(y * w + (w - 1));
+        }
+
+        double tolSq = tol * tol * 3.0;
+        int bgCount = 0;
+        while (!queue.isEmpty()) {
+            int idx = queue.poll();
+            if (bgMask[idx]) continue;
+            int x = idx % w;
+            int y = idx / w;
+            int rgb = src.getRGB(x, y);
+            double dr = ((rgb >> 16) & 0xFF) - bgR;
+            double dg = ((rgb >> 8) & 0xFF) - bgG;
+            double db = (rgb & 0xFF) - bgB;
+            if ((dr * dr + dg * dg + db * db) > tolSq) continue;
+
+            bgMask[idx] = true;
+            bgCount++;
+            if (x > 0 && !bgMask[idx - 1]) queue.add(idx - 1);
+            if (x + 1 < w && !bgMask[idx + 1]) queue.add(idx + 1);
+            if (y > 0 && !bgMask[idx - w]) queue.add(idx - w);
+            if (y + 1 < h && !bgMask[idx + w]) queue.add(idx + w);
+        }
+
+        double bgRatio = (double) bgCount / (w * h);
+        // Reject cutout if it removed almost nothing or accidentally ate the whole product
+        if (bgRatio < 0.08 || bgRatio > 0.90) {
+            return null;
+        }
+
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int idx = y * w + x;
+                if (bgMask[idx]) {
+                    out.setRGB(x, y, 0x00000000);
+                } else {
+                    int rgb = src.getRGB(x, y);
+                    // Slight alpha feathering on boundary pixels touching the removed background
+                    boolean nearBg = (x > 0 && bgMask[idx - 1]) || (x + 1 < w && bgMask[idx + 1])
+                            || (y > 0 && bgMask[idx - w]) || (y + 1 < h && bgMask[idx + w]);
+                    int alpha = nearBg ? 210 : 255;
+                    out.setRGB(x, y, (alpha << 24) | (rgb & 0x00FFFFFF));
+                }
+            }
+        }
+        return out;
+    }
+
     public BufferedImage enhanceBasic(BufferedImage original, String backdrop, String aspectRatio, int outputSize) {
         int clampedSize = Math.max(512, Math.min(1600, outputSize));
         int[] dims = resolveDimensions(aspectRatio, clampedSize);

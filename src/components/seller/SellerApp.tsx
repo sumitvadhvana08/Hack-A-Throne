@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -96,6 +96,8 @@ interface SellerAppProps {
   onInquiryUpdated: (inq: BuyerInquiry, createdOrder?: MarketplaceOrder) => void;
   onOrderUpdated: (ord: MarketplaceOrder) => void;
   onMessageSent: (msg: ChatMessage) => void;
+  onMessagesRead?: (buyerId: string) => void;
+  realtimeConnected?: boolean;
   onNotificationRead: (id: string) => void;
 }
 
@@ -120,6 +122,8 @@ export function SellerApp(props: SellerAppProps) {
     onInquiryUpdated,
     onOrderUpdated,
     onMessageSent,
+    onMessagesRead,
+    realtimeConnected = false,
     onNotificationRead,
     onArtisanUpdated,
   } = props;
@@ -212,9 +216,103 @@ export function SellerApp(props: SellerAppProps) {
   const [counterNote, setCounterNote] = useState("");
 
   // Messages state
+  const [activeBuyerId, setActiveBuyerId] = useState<string>("");
   const [chatText, setChatText] = useState("");
+  const [sendingChat, setSendingChat] = useState(false);
   const [translatedMap, setTranslatedMap] = useState<Record<string, string>>({});
   const [translatingId, setTranslatingId] = useState<string | null>(null);
+  const sellerMessagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  const buyerThreads = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        buyerId: string;
+        buyerOrg: string;
+        lastText: string;
+        lastAt: number;
+        unreadCount: number;
+        totalCount: number;
+        productId?: string;
+      }
+    >();
+
+    for (const m of myMessages) {
+      if (!m.buyerId) continue;
+      const ts = new Date(m.createdAt).getTime();
+      const existing = map.get(m.buyerId);
+      const isUnread = m.senderRole === "buyer" && m.read === false;
+      if (!existing) {
+        map.set(m.buyerId, {
+          buyerId: m.buyerId,
+          buyerOrg: m.buyerOrg || m.senderName || "Buyer",
+          lastText: m.text,
+          lastAt: ts,
+          unreadCount: isUnread ? 1 : 0,
+          totalCount: 1,
+          productId: m.productId,
+        });
+      } else {
+        if (ts >= existing.lastAt) {
+          existing.lastText = m.text;
+          existing.lastAt = ts;
+          if (m.productId) existing.productId = m.productId;
+        }
+        if (isUnread) existing.unreadCount += 1;
+        existing.totalCount += 1;
+      }
+    }
+
+    for (const inq of myInquiries) {
+      if (!inq.buyerId || map.has(inq.buyerId)) continue;
+      map.set(inq.buyerId, {
+        buyerId: inq.buyerId,
+        buyerOrg: inq.organization || inq.buyerName || "Buyer",
+        lastText: `RFQ: ${inq.productTitle}`,
+        lastAt: new Date(inq.createdAt).getTime(),
+        unreadCount: 0,
+        totalCount: 0,
+        productId: inq.productId,
+      });
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.lastAt - a.lastAt);
+  }, [myMessages, myInquiries]);
+
+  const unreadMessagesCount = useMemo(
+    () => myMessages.filter((m) => m.senderRole === "buyer" && m.read === false).length,
+    [myMessages]
+  );
+
+  const activeBuyerThread = useMemo(
+    () => buyerThreads.find((t) => t.buyerId === activeBuyerId) || buyerThreads[0] || null,
+    [buyerThreads, activeBuyerId]
+  );
+
+  const activeThreadMessages = useMemo(
+    () => (activeBuyerThread ? myMessages.filter((m) => m.buyerId === activeBuyerThread.buyerId) : []),
+    [myMessages, activeBuyerThread]
+  );
+
+  useEffect(() => {
+    if (route !== "messages") return;
+    if (!activeBuyerId && buyerThreads[0]?.buyerId) {
+      setActiveBuyerId(buyerThreads[0].buyerId);
+      return;
+    }
+    if (!activeBuyerThread) return;
+    const hasUnread = activeThreadMessages.some((m) => m.senderRole === "buyer" && m.read === false);
+    if (hasUnread) {
+      onMessagesRead?.(activeBuyerThread.buyerId);
+      api.markSellerThreadRead(activeBuyerThread.buyerId).catch(() => {});
+    }
+  }, [route, activeBuyerId, buyerThreads, activeBuyerThread, activeThreadMessages, onMessagesRead]);
+
+  useEffect(() => {
+    if (route === "messages") {
+      sellerMessagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [route, activeThreadMessages.length, activeBuyerThread?.buyerId]);
 
   // Profile editor state (synced when activeArtisan changes)
   const [profileForm, setProfileForm] = useState({
@@ -445,6 +543,7 @@ export function SellerApp(props: SellerAppProps) {
       label: s.nav.messages,
       icon: <MessageSquare className="w-4 h-4" />,
       active: route === "messages",
+      badge: unreadMessagesCount || undefined,
       onClick: () => onNavigate("/seller/messages"),
     },
     {
@@ -656,13 +755,13 @@ export function SellerApp(props: SellerAppProps) {
 
   async function handleSendChat(e: React.FormEvent) {
     e.preventDefault();
-    if (!chatText.trim()) return;
+    const targetBuyerId = activeBuyerThread?.buyerId;
+    if (!chatText.trim() || !targetBuyerId) return;
+    setSendingChat(true);
     try {
-      const { message } = await api.sendMessage({
-        artisanId: activeArtisan.id,
-        artisanName: activeArtisan.name,
-        senderRole: "seller",
-        senderName: activeArtisan.businessName || activeArtisan.name,
+      const { message } = await api.sendSellerMessage({
+        buyerId: targetBuyerId,
+        productId: activeBuyerThread?.productId,
         text: chatText.trim(),
         language,
       });
@@ -670,6 +769,8 @@ export function SellerApp(props: SellerAppProps) {
       setChatText("");
     } catch (err) {
       showToast(err instanceof Error ? err.message : s.common.errorGeneric, "error");
+    } finally {
+      setSendingChat(false);
     }
   }
 
@@ -1762,6 +1863,19 @@ export function SellerApp(props: SellerAppProps) {
                             )}
 
                             <div className="flex flex-wrap gap-2 pt-2 border-t seller-divider">
+                              {inq.buyerId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveBuyerId(inq.buyerId!);
+                                    onNavigate("/seller/messages");
+                                  }}
+                                  className="seller-btn-secondary min-h-[40px] px-4 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                  Message Buyer
+                                </button>
+                              )}
                               {(inq.status === "new" || inq.status === "countered") && (
                                 <>
                                   <button
@@ -1882,68 +1996,152 @@ export function SellerApp(props: SellerAppProps) {
 
           {/* ============== MESSAGES ============== */}
           {route === "messages" && (
-            <div className="seller-card overflow-hidden flex flex-col h-[580px]">
-              <div className="px-5 py-4 border-b seller-divider flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="seller-display text-lg seller-heading">{s.messages.title}</h2>
-                  <p className="text-xs seller-muted">{s.messages.subtitle}</p>
+            <div className="seller-card overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[580px]">
+              <aside className="md:col-span-4 border-b md:border-b-0 md:border-r seller-divider flex flex-col max-h-[580px]" style={{ background: "var(--seller-card-sub)" }}>
+                <div className="px-4 py-3.5 border-b seller-divider flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider seller-muted">
+                    Buyer Threads
+                  </span>
+                  {unreadMessagesCount > 0 && (
+                    <span className="seller-badge seller-badge-info">
+                      {unreadMessagesCount} new
+                    </span>
+                  )}
                 </div>
-                <span className="seller-badge seller-badge-info">
-                  {LANGUAGES.find((l) => l.code === language)?.nativeLabel}
-                </span>
-              </div>
-              <div className="flex-1 overflow-y-auto p-5 space-y-3" style={{ background: "var(--seller-card-sub)" }}>
-                {myMessages.length === 0 ? (
-                  <p className="text-sm seller-muted text-center pt-14">{s.messages.emptyText}</p>
-                ) : (
-                  myMessages.map((m) => (
-                    <div key={m.id} className={`flex ${m.senderRole === "seller" ? "justify-end" : "justify-start"}`}>
-                      <div
-                        className={`max-w-[82%] p-3.5 rounded-2xl text-sm space-y-1.5 ${
-                          m.senderRole === "seller" ? "seller-hero-panel rounded-br-md" : "seller-card rounded-bl-md"
+                <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                  {buyerThreads.length === 0 ? (
+                    <p className="text-xs seller-muted text-center px-3 py-10">
+                      Buyer messages and enquiries will appear here automatically.
+                    </p>
+                  ) : (
+                    buyerThreads.map((t) => {
+                      const active = activeBuyerThread?.buyerId === t.buyerId;
+                      return (
+                        <button
+                          key={t.buyerId}
+                          type="button"
+                          onClick={() => setActiveBuyerId(t.buyerId)}
+                          className={`w-full p-3 rounded-2xl text-left transition-colors cursor-pointer ${
+                            active ? "seller-card border" : "hover:opacity-90"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-bold seller-heading truncate">{t.buyerOrg}</p>
+                            {t.unreadCount > 0 && (
+                              <span
+                                className="min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0"
+                                style={{ background: "var(--seller-info)", color: "#fff" }}
+                              >
+                                {t.unreadCount}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs seller-muted truncate mt-0.5">{t.lastText}</p>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </aside>
+
+              <section className="md:col-span-8 flex flex-col min-h-[420px]">
+                <div className="px-5 py-4 border-b seller-divider flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="seller-display text-lg seller-heading">
+                      {activeBuyerThread ? activeBuyerThread.buyerOrg : s.messages.title}
+                    </h2>
+                    <p className="text-xs seller-muted">{s.messages.subtitle}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                        realtimeConnected
+                          ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                          : "seller-divider seller-muted"
+                      }`}
+                    >
+                      <span
+                        className={`size-1.5 rounded-full ${
+                          realtimeConnected ? "bg-emerald-500 animate-pulse" : "bg-current opacity-50"
                         }`}
-                      >
-                        <p className={`text-[11px] font-semibold ${m.senderRole === "seller" ? "seller-hero-muted" : "seller-muted"}`}>
-                          {m.senderRole === "seller" ? s.messages.youLabel : m.senderName}
-                        </p>
-                        <p>{m.text}</p>
-                        {(translatedMap[m.id] || m.translatedText) && (
-                          <p className="text-xs pt-1.5 border-t seller-divider opacity-90">
-                            {translatedMap[m.id] || m.translatedText}
+                      />
+                      {realtimeConnected ? "Live" : "Syncing"}
+                    </span>
+                    <span className="seller-badge seller-badge-info">
+                      {LANGUAGES.find((l) => l.code === language)?.nativeLabel}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto p-5 space-y-3 max-h-[430px]" style={{ background: "var(--seller-card-sub)" }}>
+                  {!activeBuyerThread ? (
+                    <p className="text-sm seller-muted text-center pt-14">{s.messages.emptyText}</p>
+                  ) : activeThreadMessages.length === 0 ? (
+                    <p className="text-sm seller-muted text-center pt-14">
+                      Send a reply to {activeBuyerThread.buyerOrg} to start chatting.
+                    </p>
+                  ) : (
+                    activeThreadMessages.map((m) => (
+                      <div key={m.id} className={`flex ${m.senderRole === "seller" ? "justify-end" : "justify-start"}`}>
+                        <div
+                          className={`max-w-[82%] p-3.5 rounded-2xl text-sm space-y-1.5 ${
+                            m.senderRole === "seller" ? "seller-hero-panel rounded-br-md" : "seller-card rounded-bl-md"
+                          }`}
+                        >
+                          <p className={`text-[11px] font-semibold flex items-center justify-between gap-3 ${m.senderRole === "seller" ? "seller-hero-muted" : "seller-muted"}`}>
+                            <span>{m.senderRole === "seller" ? s.messages.youLabel : m.senderName}</span>
+                            <span>
+                              {new Date(m.createdAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
                           </p>
-                        )}
-                        {m.senderRole === "buyer" && (
-                          <button
-                            type="button"
-                            onClick={() => handleTranslate(m)}
-                            disabled={translatingId === m.id}
-                            className="text-[11px] font-bold flex items-center gap-1 cursor-pointer pt-1"
-                            style={{ color: "var(--seller-info)" }}
-                          >
-                            <Languages className="w-3 h-3" />
-                            <span>{translatingId === m.id ? s.messages.translating : s.messages.translateBtn}</span>
-                          </button>
-                        )}
+                          <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                          {(translatedMap[m.id] || m.translatedText) && (
+                            <p className="text-xs pt-1.5 border-t seller-divider opacity-90">
+                              {translatedMap[m.id] || m.translatedText}
+                            </p>
+                          )}
+                          {m.senderRole === "buyer" && (
+                            <button
+                              type="button"
+                              onClick={() => handleTranslate(m)}
+                              disabled={translatingId === m.id}
+                              className="text-[11px] font-bold flex items-center gap-1 cursor-pointer pt-1"
+                              style={{ color: "var(--seller-info)" }}
+                            >
+                              <Languages className="w-3 h-3" />
+                              <span>{translatingId === m.id ? s.messages.translating : s.messages.translateBtn}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))
-                )}
-              </div>
-              <form onSubmit={handleSendChat} className="p-3 border-t seller-divider flex gap-2">
-                <input
-                  value={chatText}
-                  onChange={(e) => setChatText(e.target.value)}
-                  placeholder={s.messages.placeholder}
-                  className="seller-input flex-1 min-h-[44px] px-4 rounded-full text-sm"
-                />
-                <button
-                  type="submit"
-                  className="seller-btn-primary min-h-[44px] px-5 rounded-full text-sm flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{s.messages.sendBtn}</span>
-                </button>
-              </form>
+                    ))
+                  )}
+                  <div ref={sellerMessagesEndRef} />
+                </div>
+                <form onSubmit={handleSendChat} className="p-3 border-t seller-divider flex gap-2">
+                  <input
+                    value={chatText}
+                    onChange={(e) => setChatText(e.target.value)}
+                    disabled={!activeBuyerThread}
+                    placeholder={
+                      activeBuyerThread
+                        ? `Reply to ${activeBuyerThread.buyerOrg}...`
+                        : s.messages.placeholder
+                    }
+                    className="seller-input flex-1 min-h-[44px] px-4 rounded-full text-sm disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingChat || !chatText.trim() || !activeBuyerThread}
+                    className="seller-btn-primary min-h-[44px] px-5 rounded-full text-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{s.messages.sendBtn}</span>
+                  </button>
+                </form>
+              </section>
             </div>
           )}
 

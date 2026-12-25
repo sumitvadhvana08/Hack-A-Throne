@@ -148,6 +148,7 @@ export interface BuyerInquiry {
   productImage: string;
   artisanId: string;
   artisanName: string;
+  buyerId?: string;
   buyerName: string;
   organization: string;
   buyerType: "b2b_retailer" | "exporter" | "government_gem" | "boutique";
@@ -189,6 +190,7 @@ export interface ChatMessage {
   threadId: string;
   artisanId: string;
   artisanName: string;
+  buyerId?: string;
   buyerOrg: string;
   productId?: string;
   productTitle?: string;
@@ -198,6 +200,7 @@ export interface ChatMessage {
   language: LanguageCode;
   translatedText?: string;
   translatedLang?: LanguageCode;
+  read?: boolean;
   createdAt: string;
 }
 

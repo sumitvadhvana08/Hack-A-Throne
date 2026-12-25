@@ -149,6 +149,7 @@ public class MarketplaceDtoMapper {
         m.put("productImage", inq.getProductImage());
         m.put("artisanId", String.valueOf(inq.getArtisan().getId()));
         m.put("artisanName", inq.getArtisanName());
+        m.put("buyerId", inq.getBuyer() != null ? String.valueOf(inq.getBuyer().getId()) : null);
         m.put("buyerName", inq.getBuyerName());
         m.put("organization", inq.getOrganization());
         m.put("buyerType", inq.getBuyerType());
@@ -165,7 +166,7 @@ public class MarketplaceDtoMapper {
         List<Map<String, Object>> history = new ArrayList<>();
         for (QuotationEvent ev : inq.getHistory()) {
             Map<String, Object> em = new LinkedHashMap<>();
-            em.put("at", ev.getCreatedAt().toString());
+            em.put("at", ev.getCreatedAt() != null ? ev.getCreatedAt().toString() : "");
             em.put("actor", ev.getActor());
             em.put("action", ev.getAction());
             em.put("pricePerUnit", ev.getPricePerUnit());
@@ -205,6 +206,7 @@ public class MarketplaceDtoMapper {
         m.put("threadId", msg.getThreadId());
         m.put("artisanId", String.valueOf(msg.getArtisan().getId()));
         m.put("artisanName", msg.getArtisanName());
+        m.put("buyerId", msg.getBuyer() != null ? String.valueOf(msg.getBuyer().getId()) : null);
         m.put("buyerOrg", msg.getBuyerOrg());
         m.put("productId", msg.getProduct() != null ? String.valueOf(msg.getProduct().getId()) : null);
         m.put("productTitle", msg.getProductTitle());
@@ -214,6 +216,7 @@ public class MarketplaceDtoMapper {
         m.put("language", msg.getLanguage().name());
         m.put("translatedText", msg.getTranslatedText());
         m.put("translatedLang", msg.getTranslatedLang() != null ? msg.getTranslatedLang().name() : null);
+        m.put("read", msg.isRead());
         m.put("createdAt", msg.getCreatedAt().toString());
         return m;
     }

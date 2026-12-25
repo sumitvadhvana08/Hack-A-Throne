@@ -3,17 +3,6 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { isGeminiConfigured } from "./server/gemini.ts";
-import {
-  analyzeProductImage,
-  enhanceImageStudioRequest,
-  generateBilingualCatalog,
-  runBuyerAISearch,
-  suggestDynamicPrice,
-  synthesizeSpeech,
-  transcribeVoiceNote,
-  translateMessage,
-} from "./server/aiServices.ts";
 import { db } from "./server/store.ts";
 import type {
   Artisan,
@@ -45,7 +34,7 @@ function checkRateLimit(key: string, maxPerMin = 60): boolean {
 app.use(express.json({ limit: "15mb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, service: "kalasetu-api", geminiConfigured: isGeminiConfigured() });
+  res.json({ ok: true, service: "kalasetu-api", geminiConfigured: false, note: "Use Java Spring Boot backend on :8080 for all AI and auth endpoints." });
 });
 
 app.get("/api/bootstrap", (_req, res) => {
@@ -59,7 +48,7 @@ app.get("/api/bootstrap", (_req, res) => {
     savedProductIds: db.getSavedProductIds(),
     savedArtisanIds: db.getSavedArtisanIds(),
     notifications: db.getNotifications(),
-    geminiConfigured: isGeminiConfigured(),
+    geminiConfigured: false,
     datasetNotice:
       "Illustrative demo data powers initial profiles, quotations, orders, and pricing estimates. Live Gemini AI runs server-side when GEMINI_API_KEY is configured.",
   });
@@ -388,118 +377,11 @@ app.get("/api/admin/metrics", (_req, res) => {
   res.json(db.getAdminMetrics());
 });
 
-// AI Endpoints
-app.post("/api/ai/analyze-image", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("image_analysis");
-  try {
-    const result = await analyzeProductImage(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, analysis: result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Image analysis failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/enhance-image", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("image_analysis");
-  try {
-    const result = await enhanceImageStudioRequest(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, ...result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Image enhancement check failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/transcribe", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("transcribe");
-  try {
-    const result = await transcribeVoiceNote(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, ...result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Audio transcription failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/catalog", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("catalog");
-  try {
-    const result = await generateBilingualCatalog(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, catalog: result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Bilingual catalog generation failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/pricing", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("pricing");
-  try {
-    const result = await suggestDynamicPrice(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, pricing: result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Pricing calculation failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/buyer-search", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("search");
-  try {
-    const { query } = req.body as { query?: string };
-    const result = await runBuyerAISearch(query || "");
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Search failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/translate", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local")) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("translate");
-  try {
-    const result = await translateMessage(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, ...result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Translation failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
-});
-
-app.post("/api/ai/tts", async (req, res) => {
-  if (!checkRateLimit(req.ip || "local", 80)) return res.status(429).json({ error: "Too many requests." });
-  const job = db.createJob("tts");
-  try {
-    const result = await synthesizeSpeech(req.body);
-    db.updateJob(job.id, "completed");
-    return res.json({ jobId: job.id, ...result });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Speech synthesis failed.";
-    db.updateJob(job.id, "failed", msg);
-    return res.status(502).json({ error: msg, jobId: job.id });
-  }
+// Legacy Node AI Endpoints disabled — Java Spring Boot backend (/api/ai/*) is the single source of truth.
+app.all("/api/ai/*", (_req, res) => {
+  return res.status(410).json({
+    error: "Legacy Node AI endpoints have been removed. Use the Java Spring Boot backend (VITE_API_BASE_URL=/api/ai/*).",
+  });
 });
 
 async function startServer() {
@@ -520,7 +402,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`[KalaSetu] Server running on http://localhost:${PORT} (Gemini: ${isGeminiConfigured()})`);
+    console.log(`[KalaSetu] Frontend dev server running on http://localhost:${PORT} (AI handled by Java backend)`);
   });
 }
 

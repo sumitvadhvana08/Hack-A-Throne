@@ -19,10 +19,12 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Strategy-based image enhancement:
@@ -35,29 +37,36 @@ import java.util.Map;
 public class GeminiImageEnhancementService implements ImageEnhancementService {
 
     private final AiProperties aiProperties;
+    private final CloudflareImageService cloudflareImageService;
+    private final Tier2BgRemovalClient tier2BgRemovalClient;
     private final LocalImagePipeline localPipeline;
+    private final ImageVerificationGate verificationGate;
     private final ImageStorageService storageService;
     private final PromptLoader promptLoader;
     private final ObjectMapper objectMapper;
     private final ChatClient chatClient;
-    private final RestClient restClient;
 
     public GeminiImageEnhancementService(
             AiProperties aiProperties,
+            CloudflareImageService cloudflareImageService,
+            Tier2BgRemovalClient tier2BgRemovalClient,
             LocalImagePipeline localPipeline,
+            ImageVerificationGate verificationGate,
             ImageStorageService storageService,
             PromptLoader promptLoader,
             ObjectMapper objectMapper,
             ObjectProvider<ChatClient.Builder> chatClientBuilderProvider
     ) {
         this.aiProperties = aiProperties;
+        this.cloudflareImageService = cloudflareImageService;
+        this.tier2BgRemovalClient = tier2BgRemovalClient;
         this.localPipeline = localPipeline;
+        this.verificationGate = verificationGate;
         this.storageService = storageService;
         this.promptLoader = promptLoader;
         this.objectMapper = objectMapper;
         ChatClient.Builder builder = chatClientBuilderProvider.getIfAvailable();
         this.chatClient = builder != null ? builder.build() : null;
-        this.restClient = RestClient.builder().build();
     }
 
     @Override
@@ -71,6 +80,7 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
                 : new LocalImagePipeline.LocalMetrics(70, 70, 70, false, List.of(), List.of(), List.of("Ensure bright daylight and steady framing."));
 
         if (!aiProperties.isConfigured() || chatClient == null) {
+            aiProperties.setLastCallStatus("key_missing");
             return new ImageAnalysisResult(
                     local.qualityScore(),
                     local.lightingScore(),
@@ -91,6 +101,10 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
                 "categoryHint", cat
         ));
 
+        String reqId = "img-" + UUID.randomUUID().toString().substring(0, 8);
+        long callStart = System.currentTimeMillis();
+        log.info(">>> [GEMINI CALL] requestId={} ts={} feature=analyze_image model={} category={} lang={} imageBytes={}",
+                reqId, Instant.now(), aiProperties.getVisionModel(), cat, lang, imageBytes.length);
         try {
             String raw = chatClient.prompt()
                     .user(u -> u
@@ -99,10 +113,13 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
                     .call()
                     .content();
 
+            log.info("<<< [GEMINI RESPONSE] requestId={} ts={} feature=analyze_image model={} durationMs={} response={}",
+                    reqId, Instant.now(), aiProperties.getVisionModel(), System.currentTimeMillis() - callStart, preview(raw));
             JsonNode node = parseJson(raw);
             List<String> issues = readStringList(node.path("issues"), local.issues());
             List<String> tips = readStringList(node.path("userTips"), local.tips());
 
+            aiProperties.setLastCallStatus("200_ok");
             return new ImageAnalysisResult(
                     clampInt(node.path("qualityScore").asInt(local.qualityScore()), 0, 100),
                     clampInt(node.path("lightingScore").asInt(local.lightingScore()), 0, 100),
@@ -118,6 +135,7 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
             );
         } catch (Exception ex) {
             log.warn("Gemini image analysis failed, using local pre-check: {}", ex.getClass().getSimpleName());
+            aiProperties.setLastCallStatus("error_" + ex.getClass().getSimpleName());
             return new ImageAnalysisResult(
                     local.qualityScore(),
                     local.lightingScore(),
@@ -143,6 +161,7 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
             String aspectRatio,
             int outputSize
     ) {
+        long start = System.currentTimeMillis();
         String safeBackdrop = normalizeBackdrop(backdrop);
         String safeAspect = normalizeAspect(aspectRatio);
         int safeSize = Math.max(512, Math.min(1600, outputSize));
@@ -151,34 +170,72 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
 
         BufferedImage origImg = decode(imageBytes);
         List<String> notes = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
 
-        // Strategy 1: Gemini Developer API image editing
-        if (aiProperties.isConfigured()) {
-            GeminiEditOutcome outcome = tryGeminiImageEdit(imageBytes, mimeType, safeBackdrop, safeAspect);
-            if (outcome.bytes() != null) {
-                BufferedImage aiImg = decode(outcome.bytes());
-                if (aiImg != null && (origImg == null || localPipeline.checkColorAccuracy(origImg, aiImg))) {
-                    String enhancedUrl = storageService.store(userId, outcome.bytes(), "png");
-                    notes.add("Market-ready studio image generated by Gemini AI.");
-                    return new ImageEnhanceResult(
-                            enhancedUrl,
-                            originalUrl,
-                            "gemini_image",
-                            true,
-                            true,
-                            aiImg.getWidth(),
-                            aiImg.getHeight(),
-                            notes
-                    );
-                } else if (aiImg != null) {
-                    notes.add("Gemini edit shifted product colors beyond threshold; applied safe basic enhancement instead.");
+        // Stage A + Cloudflare FLUX.1 Schnell (when configured):
+        // Describe the real product via Gemini vision first, then generate a studio photo with Cloudflare.
+        // Per user requirement, ALWAYS return the generated AI image to the UI (with a clear warning if similarity is low).
+        if (cloudflareImageService.isConfigured() && origImg != null) {
+            StageAInfo stageA = understandProduct(imageBytes, mimeType, origImg);
+            String backdropDesc = backdropDescription(safeBackdrop);
+            String colorsText = stageA.dominantColors().isEmpty()
+                    ? "original product colors"
+                    : String.join(", ", stageA.dominantColors());
+
+            String prompt = promptLoader.load("image-edit-v2.txt", Map.of(
+                    "productType", stageA.productType(),
+                    "patternDescription", stageA.patternDescription(),
+                    "colorNames", colorsText,
+                    "backdropDescription", backdropDesc,
+                    "aspectRatio", safeAspect,
+                    "lightingLine", lightingLineFor(stageA.detectedCategory())
+            ));
+
+            int[] targetDims = localPipeline.resolveDimensions(safeAspect, Math.min(1024, safeSize));
+            CloudflareImageService.GenerationResult cf = cloudflareImageService.editImage(
+                    imageBytes, mimeType, prompt, targetDims[0], targetDims[1]
+            );
+            if (cf.isSuccess()) {
+                BufferedImage cfImg = decode(cf.imageBytes());
+                String ext = cf.extension() != null ? cf.extension() : "jpg";
+                String enhancedUrl = storageService.store(userId, cf.imageBytes(), ext);
+                int outW = cfImg != null ? cfImg.getWidth() : targetDims[0];
+                int outH = cfImg != null ? cfImg.getHeight() : targetDims[1];
+
+                ImageVerificationGate.VerificationResult check = cfImg != null
+                        ? verificationGate.verify(origImg, cfImg, safeAspect)
+                        : new ImageVerificationGate.VerificationResult(false, 999, 64, false, "Could not decode output for check");
+                boolean colorOk = check.colorDistanceDeltaE() <= ImageVerificationGate.MAX_CIELAB_DELTA_E;
+
+                if (!check.passed()) {
+                    warnings.add("AI_SIMILARITY_LOW");
+                    notes.add("AI generated a studio image that may differ from your original photo (" + check.reason() + "). Please compare before publishing.");
+                } else {
+                    notes.add(cloudflareImageService.isImageToImageModel()
+                            ? "Identity-locked studio image edited from your original photo via Cloudflare FLUX.2."
+                            : "Studio image generated by Cloudflare Workers AI.");
                 }
-            } else if (outcome.errorNote() != null) {
-                notes.add(outcome.errorNote());
+
+                return new ImageEnhanceResult(
+                        enhancedUrl,
+                        originalUrl,
+                        "cloudflare_flux",
+                        true,
+                        colorOk,
+                        check.passed(),
+                        new ImageEnhanceResult.DetectedProduct(stageA.productType(), stageA.detectedCategory(), stageA.confidence()),
+                        new ImageEnhanceResult.QualityMetrics(88, 90, 90),
+                        warnings,
+                        outW,
+                        outH,
+                        System.currentTimeMillis() - start,
+                        notes
+                );
+            } else if (cf.errorNote() != null) {
+                notes.add(cf.errorNote());
             }
         }
 
-        // Strategy 2: Pure Java2D studio enhancement fallback
         if (origImg == null) {
             return new ImageEnhanceResult(
                     originalUrl,
@@ -186,103 +243,221 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
                     "java_basic",
                     false,
                     true,
+                    true,
+                    new ImageEnhanceResult.DetectedProduct("unknown", "other", 0.0),
+                    new ImageEnhanceResult.QualityMetrics(0, 0, 0),
+                    List.of("UNSUPPORTED_FORMAT"),
                     0,
                     0,
+                    System.currentTimeMillis() - start,
                     List.of("Basic enhancement skipped because image decoder could not read this format.")
             );
         }
 
-        BufferedImage enhanced = localPipeline.enhanceBasic(origImg, safeBackdrop, safeAspect, safeSize);
-        boolean colorOk = localPipeline.checkColorAccuracy(origImg, enhanced);
-        byte[] enhancedBytes = encodeJpeg(enhanced);
+        // Tier 2: Real AI segmentation (rembg) when kalasetu.ai.bg-removal-url is configured & running
+        if (tier2BgRemovalClient.isConfigured()) {
+            BufferedImage aiMatte = tier2BgRemovalClient.removeBackground(imageBytes, mimeType);
+            if (aiMatte != null) {
+                BufferedImage composite = localPipeline.composeStudioFromAlpha(aiMatte, safeBackdrop, safeAspect, Math.max(1024, safeSize));
+                ImageVerificationGate.VerificationResult aiCheck = verificationGate.verify(origImg, composite, safeAspect);
+                byte[] outBytes = encodeJpeg(composite);
+                String enhancedUrl = storageService.store(userId, outBytes, "jpg");
+                notes.add("AI studio cutout applied via segmentation model (real product pixels preserved).");
+                return new ImageEnhanceResult(
+                        enhancedUrl,
+                        originalUrl,
+                        "ai_cutout",
+                        true,
+                        aiCheck.colorDistanceDeltaE() <= ImageVerificationGate.MAX_CIELAB_DELTA_E,
+                        aiCheck.passed(),
+                        new ImageEnhanceResult.DetectedProduct("original product", "auto", 1.0),
+                        new ImageEnhanceResult.QualityMetrics(88, 90, 92),
+                        warnings,
+                        composite.getWidth(),
+                        composite.getHeight(),
+                        System.currentTimeMillis() - start,
+                        notes
+                );
+            }
+        }
+
+        // Tier 3 / Stage D: Safe product-preserving cutout (uniform bg) or studio framing (complex bg)
+        LocalImagePipeline.StageDOutcome stageD = localPipeline.enhanceWithSafeCutout(origImg, safeBackdrop, safeAspect, safeSize);
+        ImageVerificationGate.VerificationResult check = verificationGate.verify(origImg, stageD.image(), safeAspect);
+        byte[] enhancedBytes = encodeJpeg(stageD.image());
         String enhancedUrl = storageService.store(userId, enhancedBytes, "jpg");
 
-        notes.add("Basic enhancement applied (auto-exposure, gentle white balance, clean studio framing).");
-        if (!colorOk) {
-            notes.add("Compare colors with the real product before publishing.");
+        notes.addAll(stageD.notes());
+        if (!check.passed()) {
+            warnings.add("CHECK_NOTICE");
+            notes.add("Compare colors and framing with the real product (" + check.reason() + ").");
         }
 
         return new ImageEnhanceResult(
                 enhancedUrl,
                 originalUrl,
-                "java_basic",
-                false,
-                colorOk,
-                enhanced.getWidth(),
-                enhanced.getHeight(),
+                stageD.method(),
+                stageD.backgroundRemoved(),
+                check.colorDistanceDeltaE() <= ImageVerificationGate.MAX_CIELAB_DELTA_E,
+                check.passed(),
+                new ImageEnhanceResult.DetectedProduct("original product", "auto", 1.0),
+                new ImageEnhanceResult.QualityMetrics(80, stageD.backgroundRemoved() ? 82 : 70, 90),
+                warnings,
+                stageD.image().getWidth(),
+                stageD.image().getHeight(),
+                System.currentTimeMillis() - start,
                 notes
         );
     }
 
+    record QuotaErrorInfo(
+            String status,
+            List<String> quotaMetrics,
+            List<String> quotaIds,
+            String model,
+            String retryDelay,
+            long retryDelaySeconds,
+            boolean zeroQuota,
+            boolean dailyExhausted,
+            boolean retryable
+    ) {}
+
     private record GeminiEditOutcome(byte[] bytes, String errorNote) {}
 
-    private GeminiEditOutcome tryGeminiImageEdit(byte[] imageBytes, String mimeType, String backdrop, String aspectRatio) {
+    private static final int MAX_TEMP_429_RETRIES = 2;
+    private static final long MAX_RETRY_SLEEP_MS = 10_000L;
+
+    QuotaErrorInfo parseQuotaError(String rawBody, String fallbackModel) {
+        if (rawBody == null || rawBody.isBlank()) {
+            return new QuotaErrorInfo("RESOURCE_EXHAUSTED", List.of(), List.of(), fallbackModel, null, -1, false, false, false);
+        }
         try {
-            String prompt = promptLoader.load("image_enhance.txt", Map.of(
-                    "backdrop", backdrop,
-                    "aspectRatio", aspectRatio
-            ));
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                    + aiProperties.getImageModel() + ":generateContent?key=" + aiProperties.getApiKey().trim();
+            JsonNode err = objectMapper.readTree(rawBody).path("error");
+            String status = err.path("status").asText("RESOURCE_EXHAUSTED");
+            String msg = err.path("message").asText("").toLowerCase();
 
-            Map<String, Object> body = Map.of(
-                    "contents", List.of(Map.of(
-                            "parts", List.of(
-                                    Map.of("text", prompt),
-                                    Map.of("inline_data", Map.of(
-                                            "mime_type", mimeType,
-                                            "data", Base64.getEncoder().encodeToString(imageBytes)
-                                    ))
-                            )
-                    )),
-                    "generationConfig", Map.of("responseModalities", List.of("TEXT", "IMAGE"))
-            );
+            List<String> metrics = new ArrayList<>();
+            List<String> quotaIds = new ArrayList<>();
+            String model = fallbackModel;
+            String retryDelay = null;
+            long retryDelaySeconds = -1;
 
-            String responseJson = restClient.post()
-                    .uri(url)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(String.class);
-
-            if (responseJson == null || responseJson.isBlank()) {
-                return new GeminiEditOutcome(null, "Gemini returned an empty response.");
-            }
-            JsonNode root = objectMapper.readTree(responseJson);
-            JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
-            if (parts.isArray()) {
-                for (JsonNode part : parts) {
-                    JsonNode inline = part.has("inlineData") ? part.path("inlineData") : part.path("inline_data");
-                    if (inline != null && inline.has("data")) {
-                        return new GeminiEditOutcome(Base64.getDecoder().decode(inline.path("data").asText()), null);
+            JsonNode details = err.path("details");
+            if (details.isArray()) {
+                for (JsonNode d : details) {
+                    String type = d.path("@type").asText("");
+                    if (type.endsWith("QuotaFailure") && d.path("violations").isArray()) {
+                        for (JsonNode v : d.path("violations")) {
+                            String m = v.path("quotaMetric").asText("");
+                            if (!m.isBlank()) metrics.add(m);
+                            String qid = v.path("quotaId").asText("");
+                            if (!qid.isBlank()) quotaIds.add(qid);
+                            String dimModel = v.path("quotaDimensions").path("model").asText("");
+                            if (!dimModel.isBlank()) model = dimModel;
+                        }
+                    } else if (type.endsWith("RetryInfo") && d.has("retryDelay")) {
+                        retryDelay = d.path("retryDelay").asText(null);
+                        retryDelaySeconds = parseRetryDelaySeconds(retryDelay);
                     }
                 }
             }
-            log.warn("Gemini image response contained no inline image data for model={}", aiProperties.getImageModel());
-            return new GeminiEditOutcome(null, "Gemini model did not return an image; check GEMINI_IMAGE_MODEL.");
-        } catch (org.springframework.web.client.RestClientResponseException ex) {
-            int code = ex.getStatusCode().value();
-            String safeBody = ex.getResponseBodyAsString();
-            if (safeBody != null && safeBody.length() > 280) {
-                safeBody = safeBody.substring(0, 280);
-            }
-            // Ensure API key is never logged even if echoed in an error body
-            if (aiProperties.getApiKey() != null && !aiProperties.getApiKey().isBlank() && safeBody != null) {
-                safeBody = safeBody.replace(aiProperties.getApiKey().trim(), "[REDACTED]");
-            }
-            log.warn("Gemini image edit HTTP {} for model={}: {}", code, aiProperties.getImageModel(), safeBody);
-            String userHint = switch (code) {
-                case 400 -> "Gemini rejected the image edit request (HTTP 400).";
-                case 401, 403 -> "Gemini API key invalid or missing permission (HTTP " + code + ").";
-                case 404 -> "Gemini image model '" + aiProperties.getImageModel() + "' not found (HTTP 404).";
-                case 429 -> "Gemini quota exceeded or billing required for image generation (HTTP 429).";
-                default -> "Gemini image generation failed (HTTP " + code + ").";
-            };
-            return new GeminiEditOutcome(null, userHint);
+
+            boolean zeroQuota = msg.contains("limit: 0") || msg.contains("limit:0");
+            boolean dailyExhausted = quotaIds.stream().anyMatch(q -> q.toLowerCase().contains("perday"))
+                    || msg.contains("per day limit") || msg.contains("daily limit");
+            // Retry ONLY for short temporary per-minute rate limits — never for zero-quota or daily exhaustion
+            boolean retryable = !zeroQuota && !dailyExhausted && (retryDelaySeconds < 0 || retryDelaySeconds <= 30);
+
+            return new QuotaErrorInfo(status, metrics, quotaIds, model, retryDelay, retryDelaySeconds, zeroQuota, dailyExhausted, retryable);
         } catch (Exception ex) {
-            log.warn("Gemini image edit strategy unavailable for model={}: {}", aiProperties.getImageModel(), ex.getMessage());
-            return new GeminiEditOutcome(null, "Gemini image edit timed out or failed; applied basic enhancement.");
+            return new QuotaErrorInfo("RESOURCE_EXHAUSTED", List.of(), List.of(), fallbackModel, null, -1, false, false, false);
         }
+    }
+
+    private long parseRetryDelaySeconds(String retryDelay) {
+        if (retryDelay == null || retryDelay.isBlank()) return -1;
+        String cleaned = retryDelay.trim().toLowerCase().replace("s", "");
+        try {
+            return (long) Math.ceil(Double.parseDouble(cleaned));
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
+    }
+
+    // Image generation moved to CloudflareImageService (FLUX.1 Schnell).
+    // QuotaErrorInfo & parseQuotaError kept for unit tests and Gemini error diagnostics.
+
+    private record StageAInfo(
+            String productType,
+            String detectedCategory,
+            List<String> dominantColors,
+            String patternDescription,
+            double confidence
+    ) {}
+
+    private StageAInfo understandProduct(byte[] imageBytes, String mimeType, BufferedImage origImg) {
+        LocalImagePipeline.LocalMetrics local = localPipeline.analyze(origImg, "en");
+        StageAInfo fallback = new StageAInfo(
+                "handcrafted Indian artisan product",
+                "other",
+                local.dominantColors(),
+                "original handcrafted details and texture",
+                0.5
+        );
+        if (!aiProperties.isConfigured() || chatClient == null) {
+            return fallback;
+        }
+        String reqId = "stgA-" + UUID.randomUUID().toString().substring(0, 8);
+        long callStart = System.currentTimeMillis();
+        try {
+            String prompt = promptLoader.load("image-understand.txt", Map.of());
+            log.info(">>> [GEMINI CALL] requestId={} ts={} feature=stage_a_understand model={} imageBytes={}",
+                    reqId, Instant.now(), aiProperties.getVisionModel(), imageBytes.length);
+            String raw = chatClient.prompt()
+                    .user(u -> u
+                            .text(prompt)
+                            .media(new Media(MimeTypeUtils.parseMimeType(mimeType), new ByteArrayResource(imageBytes))))
+                    .call()
+                    .content();
+            log.info("<<< [GEMINI RESPONSE] requestId={} ts={} feature=stage_a_understand model={} durationMs={} response={}",
+                    reqId, Instant.now(), aiProperties.getVisionModel(), System.currentTimeMillis() - callStart, preview(raw));
+            aiProperties.setLastCallStatus("200_ok");
+
+            JsonNode node = parseJson(raw);
+            String type = node.path("productType").asText("handcrafted Indian artisan product").trim();
+            String cat = node.path("detectedCategory").asText("other").trim().toLowerCase();
+            String pattern = node.path("patternDescription").asText("original handcrafted details").trim();
+            double conf = node.path("confidence").asDouble(0.8);
+            List<String> colors = readStringList(node.path("dominantColors"), local.dominantColors());
+            return new StageAInfo(type.isBlank() ? "handcrafted Indian artisan product" : type, cat, colors, pattern, conf);
+        } catch (Exception ex) {
+            aiProperties.setLastCallStatus("error_" + ex.getClass().getSimpleName());
+            log.warn("<<< [GEMINI RESPONSE] requestId={} feature=stage_a_understand error={} (using local colors)",
+                    reqId, ex.getClass().getSimpleName());
+            return fallback;
+        }
+    }
+
+    private String backdropDescription(String backdrop) {
+        if (backdrop == null) return "pure white (#FFFFFF)";
+        return switch (backdrop.trim().toLowerCase()) {
+            case "stone" -> "soft warm grey stone (#E7E3DC)";
+            case "linen" -> "warm cream linen (#F3EBDD)";
+            case "ice" -> "pale ice blue (#EAF2FB)";
+            default -> "pure white (#FFFFFF)";
+        };
+    }
+
+    private String lightingLineFor(String category) {
+        if (category == null) return "Use soft, even studio daylight.";
+        return switch (category.trim().toLowerCase()) {
+            case "pottery", "ceramic" -> "Keep the glossy glaze highlights soft and the base contact shadow natural.";
+            case "textile" -> "Keep the weave, zari, and thread colors exact and true to daylight.";
+            case "metalwork" -> "Preserve engraving detail and metal tone while avoiding blown highlights.";
+            case "wood" -> "Preserve wood grain, carving detail, and natural warm tones.";
+            case "jewelry" -> "Keep fine details sharp and preserve stone colors and metal tone.";
+            default -> "Use soft, even studio daylight to show true texture and color.";
+        };
     }
 
     private BufferedImage decode(byte[] bytes) {
@@ -343,5 +518,11 @@ public class GeminiImageEnhancementService implements ImageEnhancementService {
 
     private int clampInt(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    private String preview(String raw) {
+        if (raw == null) return "null";
+        String clean = raw.replaceAll("\\s+", " ").trim();
+        return clean.length() > 350 ? clean.substring(0, 350) + "..." : clean;
     }
 }

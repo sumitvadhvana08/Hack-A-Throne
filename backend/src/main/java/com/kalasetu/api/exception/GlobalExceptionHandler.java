@@ -59,6 +59,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage(), null, null);
     }
 
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLock(org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+        return build(HttpStatus.CONFLICT, "This record was modified by another request. Please refresh and try again.", null, null);
+    }
+
     @ExceptionHandler(AiFallbackException.class)
     public ResponseEntity<ErrorResponse> handleAiFallback(AiFallbackException ex) {
         log.warn("AI fallback triggered code={}: {}", ex.getCode(), ex.getMessage());
