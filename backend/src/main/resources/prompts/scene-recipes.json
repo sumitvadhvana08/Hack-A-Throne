@@ -1,0 +1,85 @@
+{
+  "version": "v3",
+  "recipes": [
+    {
+      "id": "vase_flower_pot",
+      "keywords": ["vase", "flower pot", "planter", "urn", "kalash", "pot"],
+      "scene": "Arrange a few fresh, seasonal stems or a modest green plant inside the opening, placed on a warm solid wood console or honed stone ledge beside soft diffused natural window light and a muted plastered wall.",
+      "mustStayVisible": "The entire exterior body, rim, base, and painted or glazed pattern must remain 100% unobstructed; stems rise only from the opening and must not droop over or hide the body.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    },
+    {
+      "id": "mug_cup_bowl",
+      "keywords": ["mug", "cup", "teacup", "kulhad", "tumbler", "bowl", "chai"],
+      "scene": "Show freshly poured coffee, masala chai, or a simple neutral dish inside the vessel on a styled matte wooden or linen-draped table with soft morning side lighting.",
+      "mustStayVisible": "The exterior surface, handle, rim shape, glaze, and any painted motif or texture must remain fully visible and uncropped.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    },
+    {
+      "id": "serving_tray_platter",
+      "keywords": ["serving tray", "tray", "platter", "plate", "thali", "coaster"],
+      "scene": "Present tasteful minimal refreshments (a small teacup, folded neutral napkin, or dry fruits) on a small portion of the tray resting on a clean neutral stone or timber dining table.",
+      "mustStayVisible": "Leave at least 60% of the surface artwork, inlay, or carving clearly exposed with zero visual clutter.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    },
+    {
+      "id": "lamp_diya_lantern",
+      "keywords": ["lamp", "diya", "lantern", "candle", "holder", "urlis", "urli"],
+      "scene": "Style the piece softly illuminated with a gentle warm flame or subtle bulb glow in an elegant, calm minimalist interior on a dark wood or carved stone pedestal with soft evening ambient light.",
+      "mustStayVisible": "Preserve the exact silhouette, engraving, patina, and metal or clay color with zero blown-out highlights obscuring craftsmanship.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    },
+    {
+      "id": "basket_storage",
+      "keywords": ["basket", "cane", "bamboo", "storage", "hamper", "bin", "organizer"],
+      "scene": "Style the woven basket lightly with folded neutral cotton linen or a couple of natural household items resting inside on a warm bright entryway bench or oak shelf.",
+      "mustStayVisible": "Keep the front weave pattern, braid rim, handles, and structural proportions completely visible and unobscured.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    },
+    {
+      "id": "jewelry",
+      "keywords": ["jewelry", "jewellery", "necklace", "earring", "bangle", "bracelet", "ring", "pendant", "jhumka", "anklet", "brooch"],
+      "scene": "Display the jewelry elegantly on a minimal matte off-white ceramic stand, raw travertine block, or muted charcoal velvet bust with soft directional macro studio light.",
+      "mustStayVisible": "Keep every bead, stone, filigree twist, clasp, and true metal tone sharply in focus and completely unobstructed.",
+      "allowPeopleIfEnabled": true,
+      "safeForAuto": true
+    },
+    {
+      "id": "handbag_accessory",
+      "keywords": ["handbag", "bag", "tote", "clutch", "pouch", "wallet", "sling", "purse"],
+      "scene": "Place the bag upright on a warm travertine plinth or soft linen surface beside calm sunlit architectural shadows.",
+      "mustStayVisible": "Preserve the exact stitching, embroidery, handles, strap hardware, and proportions fully visible.",
+      "allowPeopleIfEnabled": true,
+      "safeForAuto": true
+    },
+    {
+      "id": "textile_saree_dupatta",
+      "keywords": ["saree", "sari", "dupatta", "shawl", "stole", "scarf", "fabric", "textile", "bedsheet", "runner", "blockprint", "handloom", "silk", "cotton"],
+      "scene": "Style as a tasteful flat-lay or gentle natural drape across a clean warm off-white plaster, pale oak, or natural stone surface with soft even daylight that preserves accurate thread colors.",
+      "mustStayVisible": "Fabric color accuracy comes first. Keep the primary border, weave texture, zari, and block-print or woven motifs clearly flat and unhidden.",
+      "allowPeopleIfEnabled": true,
+      "safeForAuto": true
+    },
+    {
+      "id": "wall_art_painting",
+      "keywords": ["painting", "wall art", "madhubani", "warli", "pichwai", "frame", "hanging", "tapestry", "scroll", "art"],
+      "scene": "Mount the artwork centered straight-on against a calm, matte warm-white or soft beige wall in a contemporary minimalist living room with gentle gallery lighting and subtle ambient shadow.",
+      "mustStayVisible": "Keep the entire artwork flat, unskewed, uncropped, and free of glare or furniture overlapping any edge.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    },
+    {
+      "id": "wooden_toy_carved_decor",
+      "keywords": ["elephant", "figurine", "statue", "sculpture", "carved box", "jewelry box", "box", "toy", "wooden", "wood", "doll", "puppet", "decor", "idol", "craft", "dhokra"],
+      "scene": "Arrange the piece as the clear hero on a clean warm walnut shelf, stone console, or minimalist desk with soft diffused daylight and at most one subtle neutral background element.",
+      "mustStayVisible": "Keep all carving, painted detailing, inlay, wood grain, and exact pose fully visible with clean space around the silhouette.",
+      "allowPeopleIfEnabled": false,
+      "safeForAuto": true
+    }
+  ]
+}

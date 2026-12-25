@@ -8,7 +8,6 @@ com\kalasetu\api\dto\ai\ImageEnhanceResult$DetectedProduct.class
 com\kalasetu\api\repository\NewsletterSubscriberRepository.class
 com\kalasetu\api\entity\BuyerInquiry$BuyerInquiryBuilder.class
 com\kalasetu\api\security\OAuth2AuthenticationSuccessHandler.class
-com\kalasetu\api\service\ai\GeminiImageEnhancementService$GeminiEditOutcome.class
 com\kalasetu\api\KalasetuBackendApplication.class
 com\kalasetu\api\repository\ProductRepository.class
 com\kalasetu\api\service\ai\LocalImagePipeline$StageDOutcome.class
@@ -57,6 +56,7 @@ com\kalasetu\api\service\ai\GeminiImageEnhancementService.class
 com\kalasetu\api\dto\AuthResponse.class
 com\kalasetu\api\entity\ChatMessage.class
 com\kalasetu\api\entity\ComparableMarketItem$ComparableMarketItemBuilder.class
+com\kalasetu\api\dto\ai\ImageEnhanceResult$PrimaryImage.class
 com\kalasetu\api\dto\UserResponse.class
 com\kalasetu\api\security\JwtAuthenticationFilter.class
 com\kalasetu\api\repository\AIJobRepository.class
@@ -76,8 +76,10 @@ com\kalasetu\api\dto\SendOtpRequest.class
 com\kalasetu\api\service\ai\GeminiPricingAiService.class
 com\kalasetu\api\enums\OtpPurpose.class
 com\kalasetu\api\repository\BuyerInquiryRepository.class
+com\kalasetu\api\service\ai\GeminiImageEnhancementService$FallbackOutcome.class
 com\kalasetu\api\service\RealtimeEventService$1.class
 com\kalasetu\api\exception\BadRequestException.class
+com\kalasetu\api\dto\ai\ImageEnhanceResult$VerificationDetails.class
 com\kalasetu\api\service\ai\ImageStorageService.class
 com\kalasetu\api\repository\MarketplaceOrderRepository.class
 com\kalasetu\api\service\ai\GeminiImageEnhancementService$QuotaErrorInfo.class
@@ -101,7 +103,9 @@ com\kalasetu\api\dto\seller\OrderStatusUpdateRequest.class
 com\kalasetu\api\service\MarketplaceDtoMapper.class
 com\kalasetu\api\service\ai\PricingAiService.class
 com\kalasetu\api\controller\BootstrapController.class
+com\kalasetu\api\dto\ai\ImageEnhanceResult$JudgeVerdict.class
 com\kalasetu\api\repository\ArtisanRepository.class
+com\kalasetu\api\service\ai\GeminiImageEnhancementService$CandidateOutcome.class
 com\kalasetu\api\service\ai\AiRateLimiter$Bucket.class
 com\kalasetu\api\controller\InquiryOrderController.class
 com\kalasetu\api\dto\SelectRoleRequest.class
@@ -113,6 +117,7 @@ com\kalasetu\api\service\ai\PricingEngine$BenchmarkStats.class
 com\kalasetu\api\security\OAuth2RoleCookieFilter.class
 com\kalasetu\api\dto\CreateInquiryRequest.class
 com\kalasetu\api\controller\RealtimeEventController.class
+com\kalasetu\api\service\ai\SceneRecipeLoader$SceneRecipe.class
 com\kalasetu\api\dto\ApiMessageResponse.class
 com\kalasetu\api\security\UserPrincipal.class
 com\kalasetu\api\service\ai\FileValidationService$ValidatedAudio.class
@@ -135,6 +140,7 @@ com\kalasetu\api\config\AuthProperties$Otp.class
 com\kalasetu\api\controller\AdminController.class
 com\kalasetu\api\service\ai\PricingEngine.class
 com\kalasetu\api\dto\ai\CatalogResult.class
+com\kalasetu\api\dto\ai\ImageEnhanceResult$GalleryImage.class
 com\kalasetu\api\service\ai\ImageVerificationGate$VerificationResult.class
 com\kalasetu\api\entity\ComparableMarketItem.class
 com\kalasetu\api\enums\ProductStatus.class
@@ -146,6 +152,7 @@ com\kalasetu\api\enums\VerifiedStatus.class
 com\kalasetu\api\repository\ChatMessageRepository.class
 com\kalasetu\api\controller\ProfileController.class
 com\kalasetu\api\entity\ChatMessage$ChatMessageBuilder.class
+com\kalasetu\api\service\ai\GeminiImageEnhancementService$JudgeCallOutcome.class
 com\kalasetu\api\service\EmailOtpService$AuthSessionResult.class
 com\kalasetu\api\dto\VerifyOtpRequest.class
 com\kalasetu\api\service\EmailOtpService.class
@@ -187,6 +194,7 @@ com\kalasetu\api\service\ProfileService.class
 com\kalasetu\api\service\MarketplaceDtoMapper$2.class
 com\kalasetu\api\service\ai\AiJobLogger.class
 com\kalasetu\api\service\InquiryOrderService$1.class
+com\kalasetu\api\service\ai\SceneRecipeLoader.class
 com\kalasetu\api\enums\OrderStatus.class
 com\kalasetu\api\repository\ComparableMarketItemRepository.class
 com\kalasetu\api\service\AuthService.class

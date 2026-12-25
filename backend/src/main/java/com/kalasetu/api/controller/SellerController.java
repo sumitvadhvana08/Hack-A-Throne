@@ -129,8 +129,8 @@ public class SellerController {
         Artisan artisan = resolveArtisan(principal);
         Long artisanId = artisan.getId();
 
-        long totalListings = productRepository.countByArtisanId(artisanId);
-        long activeListings = productRepository.countByArtisanIdAndPublishedTrue(artisanId);
+        long totalListings = productRepository.countByArtisanIdAndDeletedAtIsNull(artisanId);
+        long activeListings = productRepository.countByArtisanIdAndPublishedTrueAndDeletedAtIsNull(artisanId);
         long openInquiries = inquiryRepository.countByArtisanIdAndStatus(artisanId, "new")
                 + inquiryRepository.countByArtisanIdAndStatus(artisanId, "countered");
         long confirmedOrders = orderRepository.countByArtisanIdAndStatus(artisanId, OrderStatus.confirmed);
@@ -467,7 +467,7 @@ public class SellerController {
         Artisan artisan = resolveArtisan(principal);
         Long artisanId = artisan.getId();
 
-        List<Product> products = productRepository.findByArtisanIdOrderByCreatedAtDesc(artisanId);
+        List<Product> products = productRepository.findByArtisanIdAndDeletedAtIsNullOrderByCreatedAtDesc(artisanId);
         List<MarketplaceOrder> orders = orderRepository.findByArtisanIdOrderByCreatedAtDesc(artisanId);
 
         long totalViews = products.stream().mapToLong(Product::getViews).sum();

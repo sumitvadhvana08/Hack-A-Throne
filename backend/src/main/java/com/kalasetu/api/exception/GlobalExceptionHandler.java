@@ -78,6 +78,12 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "This record was modified by another request. Please refresh and try again.", null, null);
     }
 
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        return build(HttpStatus.CONFLICT, "This action conflicts with existing records. Please refresh and try again.", null, null);
+    }
+
     @ExceptionHandler(AiFallbackException.class)
     public ResponseEntity<ErrorResponse> handleAiFallback(AiFallbackException ex) {
         log.warn("AI fallback triggered code={}: {}", ex.getCode(), ex.getMessage());

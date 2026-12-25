@@ -18,6 +18,8 @@ class GeminiQuotaParserTest {
             new ImageVerificationGate(),
             new LocalImageStorageService(new AiProperties()),
             new PromptLoader(),
+            new SceneRecipeLoader(new ObjectMapper()),
+            new AiResponseCache(),
             new ObjectMapper(),
             new StaticListableBeanFactory().getBeanProvider(ChatClient.Builder.class)
     );

@@ -27,4 +27,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     int markThreadReadForSeller(@Param("artisanId") Long artisanId, @Param("buyerId") Long buyerId);
 
     long countByArtisanIdAndSenderRoleAndReadFalse(Long artisanId, String senderRole);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE ChatMessage m SET m.product = null WHERE m.product.id = :productId")
+    int detachProduct(@Param("productId") Long productId);
 }

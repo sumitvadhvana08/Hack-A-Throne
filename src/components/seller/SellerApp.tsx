@@ -5,9 +5,9 @@ import {
   Bell,
   Camera,
   Check,
-  Copy,
   Edit3,
   Eye,
+  FileDown,
   FileJson,
   Globe,
   Grid,
@@ -15,6 +15,7 @@ import {
   Inbox,
   Languages,
   List,
+  Loader2,
   LogOut,
   Menu,
   MessageSquare,
@@ -37,6 +38,7 @@ import {
 import { LANGUAGES } from "../../i18n/translations.ts";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { api } from "../../lib/api.ts";
+import { exportProductToPdf } from "../../lib/productPdf.ts";
 import type { QueuedListing } from "../../lib/offlineQueue.ts";
 import type {
   Artisan,
@@ -193,7 +195,10 @@ export function SellerApp(props: SellerAppProps) {
   const [prodCat, setProdCat] = useState<CraftCategory | "all">("all");
   const [prodStatus, setProdStatus] = useState<"all" | "published" | "draft" | "out_of_stock">("all");
   const [deletedUndo, setDeletedUndo] = useState<Product | null>(null);
+  const [undoSecondsLeft, setUndoSecondsLeft] = useState(0);
   const [gemModal, setGemModal] = useState<{ notice: string; payload: Record<string, unknown> } | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
   const [detailModal, setDetailModal] = useState<Product | null>(null);
   const [editModal, setEditModal] = useState<Product | null>(null);
   const [editForm, setEditForm] = useState({
@@ -649,23 +654,26 @@ export function SellerApp(props: SellerAppProps) {
     }
   }
 
-  async function handleDuplicate(p: Product) {
+  async function handleExportPdf(p: Product) {
+    if (exportingId === p.id) return;
+    setExportingId(p.id);
     try {
-      const { product } = await api.createProduct({
-        ...p,
-        titleEn: `${p.titleEn} (Copy)`,
-        published: false,
-        status: "draft",
+      await exportProductToPdf(p, {
+        categoryLabel: s.categories[p.category],
+        language,
       });
-      onProductUpdated(product);
-      showToast(s.common.successGeneric);
+      showToast("Product PDF downloaded.");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : s.common.errorGeneric, "error");
+      showToast(err instanceof Error ? err.message : "Could not export PDF.", "error");
+    } finally {
+      setExportingId(null);
     }
   }
 
   async function handleDelete(p: Product) {
+    if (deletingId === p.id) return;
     if (!window.confirm(s.common.confirmDelete)) return;
+    setDeletingId(p.id);
     try {
       await api.deleteProduct(p.id);
       setDeletedUndo(p);
@@ -673,8 +681,29 @@ export function SellerApp(props: SellerAppProps) {
       showToast(s.products.deletedToast);
     } catch (err) {
       showToast(err instanceof Error ? err.message : s.common.errorGeneric, "error");
+    } finally {
+      setDeletingId(null);
     }
   }
+
+  useEffect(() => {
+    if (!deletedUndo) {
+      setUndoSecondsLeft(0);
+      return;
+    }
+    setUndoSecondsLeft(8);
+    const intervalId = window.setInterval(() => {
+      setUndoSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(intervalId);
+          setDeletedUndo(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [deletedUndo]);
 
   async function handleUndo() {
     if (!deletedUndo) return;
@@ -682,6 +711,7 @@ export function SellerApp(props: SellerAppProps) {
       const { product } = await api.createProduct(deletedUndo);
       onProductUpdated(product);
       setDeletedUndo(null);
+      setUndoSecondsLeft(0);
     } catch {
       showToast(s.common.errorGeneric, "error");
     }
@@ -1113,14 +1143,26 @@ export function SellerApp(props: SellerAppProps) {
               <span className="truncate">
                 {s.products.removedToast} &ldquo;{deletedUndo.titleEn}&rdquo;
               </span>
-              <button
-                type="button"
-                onClick={handleUndo}
-                className="seller-btn-primary px-3.5 py-1.5 rounded-full text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                {s.common.undo}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  className="seller-btn-primary px-3.5 py-1.5 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>
+                    {s.common.undo} ({undoSecondsLeft}s)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={s.common.close}
+                  onClick={() => setDeletedUndo(null)}
+                  className="p-1.5 rounded-full hover:bg-black/10 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -1724,26 +1766,32 @@ export function SellerApp(props: SellerAppProps) {
                             <button type="button" onClick={() => openEditProduct(p)} className="seller-btn-secondary px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 cursor-pointer">
                               <Edit3 className="w-3 h-3" /> {s.products.editProduct}
                             </button>
-                            <button type="button" onClick={() => handleDuplicate(p)} className="seller-btn-secondary px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 cursor-pointer">
-                              <Copy className="w-3 h-3" /> {s.products.duplicate}
-                            </button>
                             <button
                               type="button"
-                              onClick={async () => {
-                                const res = await api.getGemExport(p.id);
-                                setGemModal({ notice: res.notice, payload: res.gemPayload });
-                              }}
-                              className="seller-btn-secondary px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 cursor-pointer"
+                              disabled={exportingId === p.id}
+                              onClick={() => handleExportPdf(p)}
+                              className="seller-btn-secondary px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
-                              <FileJson className="w-3 h-3" /> {s.products.exportSchema}
+                              {exportingId === p.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <FileDown className="w-3 h-3" />
+                              )}
+                              <span>{s.products.exportSchema} PDF</span>
                             </button>
                             <button
                               type="button"
+                              disabled={deletingId === p.id}
                               onClick={() => handleDelete(p)}
                               aria-label={s.common.delete}
-                              className="seller-badge seller-badge-danger px-2.5 py-1.5 ml-auto cursor-pointer"
+                              title={s.common.delete}
+                              className="seller-badge seller-badge-danger px-2.5 py-1.5 ml-auto cursor-pointer disabled:opacity-60"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              {deletingId === p.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           </div>
                         </div>
@@ -2919,6 +2967,19 @@ export function SellerApp(props: SellerAppProps) {
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t seller-divider">
+              <button
+                type="button"
+                disabled={exportingId === detailModal.id}
+                onClick={() => handleExportPdf(detailModal)}
+                className="seller-btn-secondary min-h-[42px] px-4 rounded-full text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {exportingId === detailModal.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileDown className="w-4 h-4" />
+                )}
+                <span>Export PDF</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

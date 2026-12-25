@@ -236,9 +236,10 @@ public class LocalImagePipeline {
         boolean bgRemoved = false;
 
         if (uniformBg) {
-            BufferedImage cutout = floodFillCutout(balanced, border.r(), border.g(), border.b(), 36.0);
+            double cutoutTol = Math.max(14.0, Math.min(36.0, 14.0 + border.stdDev() * 1.1));
+            BufferedImage cutout = floodFillCutout(balanced, border.r(), border.g(), border.b(), cutoutTol);
             if (cutout != null) {
-                foreground = cutout;
+                foreground = cropToAlphaBounds(cutout);
                 method = "java_cutout";
                 bgRemoved = true;
                 notes.add("Clean studio cutout applied from uniform background with soft drop shadow.");
@@ -483,9 +484,13 @@ public class LocalImagePipeline {
                 double sg = clamp(((g - low) * 255.0) / span, 0, 255);
                 double sb = clamp(((b - low) * 255.0) / span, 0, 255);
 
-                int fr = (int) Math.round(clamp(0.65 * sr + 0.35 * r, 0, 255));
-                int fg = (int) Math.round(clamp(0.65 * sg + 0.35 * g, 0, 255));
-                int fb = (int) Math.round(clamp(0.65 * sb + 0.35 * b, 0, 255));
+                // Blend gentle stretch with original; soften stretch on already-bright highlights so
+                // off-white ceramic glazes and pale fabrics do not clip into flat pure white.
+                double wStretch = (high >= 235) ? 0.25 : 0.65;
+                double wOrig = 1.0 - wStretch;
+                int fr = (int) Math.round(clamp(wStretch * sr + wOrig * r, 0, 255));
+                int fg = (int) Math.round(clamp(wStretch * sg + wOrig * g, 0, 255));
+                int fb = (int) Math.round(clamp(wStretch * sb + wOrig * b, 0, 255));
                 out.setRGB(x, y, (fr << 16) | (fg << 8) | fb);
             }
         }
@@ -509,6 +514,44 @@ public class LocalImagePipeline {
             }
         }
         return n == 0 ? new double[]{128, 128, 128} : new double[]{r / n, g / n, b / n};
+    }
+
+    /**
+     * Upscales images whose longest side is smaller than targetLongEdge (e.g. 1024px FLUX.2 output -> 1600px)
+     * using bicubic interpolation and a gentle unsharp pass to preserve crisp craft edges.
+     */
+    public BufferedImage upscaleIfNeeded(BufferedImage src, int targetLongEdge) {
+        if (src == null) return null;
+        int longEdge = Math.max(src.getWidth(), src.getHeight());
+        if (longEdge >= targetLongEdge || targetLongEdge <= 0) {
+            return src;
+        }
+        double scale = (double) targetLongEdge / longEdge;
+        int nw = Math.max(1, (int) Math.round(src.getWidth() * scale));
+        int nh = Math.max(1, (int) Math.round(src.getHeight() * scale));
+
+        BufferedImage scaled = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = scaled.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.drawImage(src, 0, 0, nw, nh, null);
+        g.dispose();
+
+        // Subtle 3x3 unsharp kernel so upscaled glaze/weave lines stay crisp without ringing
+        float[] sharpen = {
+                0.0f, -0.15f, 0.0f,
+                -0.15f, 1.60f, -0.15f,
+                0.0f, -0.15f, 0.0f
+        };
+        java.awt.image.ConvolveOp op = new java.awt.image.ConvolveOp(
+                new java.awt.image.Kernel(3, 3, sharpen),
+                java.awt.image.ConvolveOp.EDGE_NO_OP,
+                null
+        );
+        BufferedImage sharpened = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
+        op.filter(scaled, sharpened);
+        return sharpened;
     }
 
     private int percentile(int[] hist, long total, double pct) {

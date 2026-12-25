@@ -15,15 +15,24 @@ import java.util.Optional;
 
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
     List<Product> findByPublishedTrueOrderByCreatedAtDesc();
+    List<Product> findByPublishedTrueAndDeletedAtIsNullOrderByCreatedAtDesc();
     List<Product> findByArtisanIdOrderByCreatedAtDesc(Long artisanId);
+    List<Product> findByArtisanIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long artisanId);
     Page<Product> findByArtisanIdOrderByCreatedAtDesc(Long artisanId, Pageable pageable);
+    Page<Product> findByArtisanIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long artisanId, Pageable pageable);
     Optional<Product> findByIdAndArtisanId(Long id, Long artisanId);
+    Optional<Product> findByIdAndArtisanIdAndDeletedAtIsNull(Long id, Long artisanId);
     List<Product> findByCategoryAndPublishedTrueOrderByCreatedAtDesc(CraftCategory category);
+    List<Product> findByCategoryAndPublishedTrueAndDeletedAtIsNullOrderByCreatedAtDesc(CraftCategory category);
     List<Product> findByCategoryOrderByCreatedAtDesc(CraftCategory category);
+    List<Product> findByCategoryAndDeletedAtIsNullOrderByCreatedAtDesc(CraftCategory category);
     List<Product> findAllByOrderByCreatedAtDesc();
+    List<Product> findByDeletedAtIsNullOrderByCreatedAtDesc();
     long countByPublishedTrue();
     long countByArtisanId(Long artisanId);
+    long countByArtisanIdAndDeletedAtIsNull(Long artisanId);
     long countByArtisanIdAndPublishedTrue(Long artisanId);
+    long countByArtisanIdAndPublishedTrueAndDeletedAtIsNull(Long artisanId);
     long countByCategoryAndPublishedTrueAndModeratedTrue(CraftCategory category);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

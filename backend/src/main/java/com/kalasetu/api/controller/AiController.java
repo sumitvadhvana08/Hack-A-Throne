@@ -160,7 +160,9 @@ public class AiController {
             @RequestParam("image") MultipartFile image,
             @RequestParam(value = "backdrop", defaultValue = "white") String backdrop,
             @RequestParam(value = "aspectRatio", defaultValue = "1:1") String aspectRatio,
-            @RequestParam(value = "outputSize", defaultValue = "1024") int outputSize
+            @RequestParam(value = "outputSize", defaultValue = "1600") int outputSize,
+            @RequestParam(value = "imageStyle", defaultValue = "AUTO") String imageStyle,
+            @RequestParam(value = "categoryHint", required = false) String categoryHint
     ) {
         Long userId = principal != null ? principal.getId() : null;
         aiRateLimiter.checkAndConsume(userId, "enhance_image");
@@ -168,30 +170,35 @@ public class AiController {
 
         FileValidationService.ValidatedImage validated = fileValidationService.validateAndSanitizeImage(image);
         ImageEnhanceResult enhanced = imageEnhancementService.enhanceImage(
-                userId, validated.bytes(), validated.mimeType(), backdrop, aspectRatio, outputSize
+                userId, validated.bytes(), validated.mimeType(), backdrop, aspectRatio, outputSize, imageStyle, categoryHint
         );
         long duration = System.currentTimeMillis() - start;
 
         // Note: logs as 'image_analysis' to remain compatible with the existing SQL ENUM on ai_jobs.type
-        String jobId = "gemini_image".equals(enhanced.method())
+        boolean aiGenerated = "gemini_image".equals(enhanced.method()) || "cloudflare_flux".equals(enhanced.method());
+        String jobId = aiGenerated
                 ? aiJobLogger.logSuccess(userId, "image_analysis", duration)
                 : aiJobLogger.logFallback(userId, "image_analysis", duration, enhanced.method());
 
         Map<String, Object> response = new java.util.LinkedHashMap<>();
         response.put("jobId", jobId);
-        response.put("enhancedImageUrl", enhanced.enhancedImageUrl());
+        response.put("primaryImage", enhanced.primaryImage());
+        response.put("galleryImages", enhanced.galleryImages());
         response.put("originalImageUrl", enhanced.originalImageUrl());
-        response.put("method", enhanced.method());
-        response.put("backgroundRemoved", enhanced.backgroundRemoved());
-        response.put("colorAccuracyOk", enhanced.colorAccuracyOk());
         response.put("sameProductVerified", enhanced.sameProductVerified());
         response.put("detectedProduct", enhanced.detectedProduct());
-        response.put("quality", enhanced.quality());
+        response.put("verification", enhanced.verification());
         response.put("warnings", enhanced.warnings());
+        response.put("notes", enhanced.notes());
         response.put("width", enhanced.width());
         response.put("height", enhanced.height());
         response.put("durationMs", enhanced.durationMs());
-        response.put("notes", enhanced.notes());
+        // Legacy mirrors so the existing UI keeps working before Phase 2
+        response.put("enhancedImageUrl", enhanced.enhancedImageUrl());
+        response.put("method", enhanced.method());
+        response.put("backgroundRemoved", enhanced.backgroundRemoved());
+        response.put("colorAccuracyOk", enhanced.colorAccuracyOk());
+        response.put("quality", enhanced.quality());
         return ResponseEntity.ok(response);
     }
 

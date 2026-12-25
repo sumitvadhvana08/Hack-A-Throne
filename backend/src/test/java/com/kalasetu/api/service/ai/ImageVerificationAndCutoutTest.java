@@ -35,13 +35,13 @@ class ImageVerificationAndCutoutTest {
         assertThat(out.image().getWidth()).isEqualTo(800);
         assertThat(out.image().getHeight()).isEqualTo(800);
 
-        ImageVerificationGate.VerificationResult check = gate.verify(vase, out.image(), "1:1");
-        assertThat(check.passed()).isTrue();
-
         Path debugDir = Path.of("target/image-debug");
         Files.createDirectories(debugDir);
         ImageIO.write(vase, "jpg", debugDir.resolve("vase-input.jpg").toFile());
         ImageIO.write(out.image(), "jpg", debugDir.resolve("vase-cutout-output.jpg").toFile());
+
+        ImageVerificationGate.VerificationResult check = gate.verify(vase, out.image(), "1:1");
+        assertThat(check.passed()).as(check.toString()).isTrue();
     }
 
     @Test

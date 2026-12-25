@@ -195,6 +195,9 @@ public class Product {
     @Column(name = "pricing_reason", columnDefinition = "TEXT")
     private String pricingReason;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Version
     @Column(name = "version")
     @Builder.Default

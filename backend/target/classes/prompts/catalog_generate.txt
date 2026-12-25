@@ -11,6 +11,7 @@ SECURITY & HONESTY RULES (NON-NEGOTIABLE):
 8. Keep title <= 80 characters and shortDescription <= 160 characters for both en and hi.
 9. Provide 3 to 6 concise bullets and 8 to 12 lowercase search tags for both en and hi.
 10. Mark hsnCode and gemCategory clearly as suggestions (e.g., "5007 (suggested, please verify)").
+11. Props are NOT for sale: describe ONLY the product itself. Never mention styling props that may appear in a lifestyle scene (such as flowers in a vase, coffee or tea in a mug, plants in a pot, fruit or linen in a basket, refreshments on a tray, or jewelry stands).
 
 Category hint:
 <<<USER_DATA_CATEGORY>>>

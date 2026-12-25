@@ -115,8 +115,8 @@ class SellerSecurityIntegrationTest {
         Artisan a = Artisan.builder().id(100L).user(u).name("Ramesh").cluster("Jaipur").monthlyRevenue(new BigDecimal("12500.50")).build();
         when(userRepository.findById(10L)).thenReturn(Optional.of(u));
         when(profileService.ensureArtisanProfile(u)).thenReturn(a);
-        when(productRepository.countByArtisanId(100L)).thenReturn(4L);
-        when(productRepository.countByArtisanIdAndPublishedTrue(100L)).thenReturn(3L);
+        when(productRepository.countByArtisanIdAndDeletedAtIsNull(100L)).thenReturn(4L);
+        when(productRepository.countByArtisanIdAndPublishedTrueAndDeletedAtIsNull(100L)).thenReturn(3L);
         when(inquiryRepository.countByArtisanIdAndStatus(100L, "new")).thenReturn(2L);
         when(inquiryRepository.countByArtisanIdAndStatus(100L, "countered")).thenReturn(1L);
         when(orderRepository.countByArtisanIdAndStatus(100L, OrderStatus.confirmed)).thenReturn(1L);

@@ -15,5 +15,6 @@ public interface BuyerInquiryRepository extends JpaRepository<BuyerInquiry, Long
     Page<BuyerInquiry> findByArtisanIdAndStatusOrderByCreatedAtDesc(Long artisanId, String status, Pageable pageable);
     Optional<BuyerInquiry> findByIdAndArtisanId(Long id, Long artisanId);
     long countByArtisanIdAndStatus(Long artisanId, String status);
+    long countByProductId(Long productId);
     List<BuyerInquiry> findByBuyerIdOrderByCreatedAtDesc(Long buyerId);
 }

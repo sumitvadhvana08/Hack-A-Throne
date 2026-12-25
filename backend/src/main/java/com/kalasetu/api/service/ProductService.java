@@ -8,6 +8,10 @@ import com.kalasetu.api.enums.ProductStatus;
 import com.kalasetu.api.exception.BadRequestException;
 import com.kalasetu.api.exception.ResourceNotFoundException;
 import com.kalasetu.api.repository.ArtisanRepository;
+import com.kalasetu.api.repository.BuyerInquiryRepository;
+import com.kalasetu.api.repository.BuyerProfileRepository;
+import com.kalasetu.api.repository.ChatMessageRepository;
+import com.kalasetu.api.repository.MarketplaceOrderRepository;
 import com.kalasetu.api.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -32,6 +36,10 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final ArtisanRepository artisanRepository;
+    private final BuyerProfileRepository buyerProfileRepository;
+    private final ChatMessageRepository chatMessageRepository;
+    private final BuyerInquiryRepository buyerInquiryRepository;
+    private final MarketplaceOrderRepository marketplaceOrderRepository;
     private final MarketplaceDtoMapper mapper;
     private final RealtimeEventService realtimeEventService;
 
@@ -44,16 +52,16 @@ public class ProductService {
     public List<Map<String, Object>> listProducts(String category, Long artisanId, boolean publishedOnly, Long viewerUserId) {
         List<Product> products;
         if (artisanId != null) {
-            products = productRepository.findByArtisanIdOrderByCreatedAtDesc(artisanId);
+            products = productRepository.findByArtisanIdAndDeletedAtIsNullOrderByCreatedAtDesc(artisanId);
         } else if (category != null && !category.isBlank() && !"all".equalsIgnoreCase(category)) {
             CraftCategory cat = CraftCategory.valueOf(category.trim().toLowerCase());
             products = publishedOnly
-                    ? productRepository.findByCategoryAndPublishedTrueOrderByCreatedAtDesc(cat)
-                    : productRepository.findByCategoryOrderByCreatedAtDesc(cat);
+                    ? productRepository.findByCategoryAndPublishedTrueAndDeletedAtIsNullOrderByCreatedAtDesc(cat)
+                    : productRepository.findByCategoryAndDeletedAtIsNullOrderByCreatedAtDesc(cat);
         } else {
             products = publishedOnly
-                    ? productRepository.findByPublishedTrueOrderByCreatedAtDesc()
-                    : productRepository.findAllByOrderByCreatedAtDesc();
+                    ? productRepository.findByPublishedTrueAndDeletedAtIsNullOrderByCreatedAtDesc()
+                    : productRepository.findByDeletedAtIsNullOrderByCreatedAtDesc();
         }
         return products.stream().map(p -> mapper.toProductDto(p, viewerUserId)).toList();
     }
@@ -102,6 +110,7 @@ public class ProductService {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isTrue(root.get("published")));
             predicates.add(cb.isTrue(root.get("moderated")));
+            predicates.add(cb.isNull(root.get("deletedAt")));
 
             if (category != null && !category.isBlank() && !"all".equalsIgnoreCase(category)) {
                 try {
@@ -169,12 +178,10 @@ public class ProductService {
 
     @Transactional
     public Map<String, Object> getProductWithArtisan(Long id, Long viewerUserId) {
-        int updated = productRepository.incrementViews(id);
-        if (updated == 0) {
-            throw new ResourceNotFoundException("Product not found.");
-        }
         Product p = productRepository.findById(id)
+                .filter(prod -> prod.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        productRepository.incrementViews(id);
         return Map.of(
                 "product", mapper.toProductDto(p, viewerUserId),
                 "artisan", mapper.toArtisanDto(p.getArtisan())
@@ -183,9 +190,10 @@ public class ProductService {
 
     @Transactional
     public Map<String, Object> getProduct(Long id) {
-        productRepository.incrementViews(id);
         Product p = productRepository.findById(id)
+                .filter(prod -> prod.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+        productRepository.incrementViews(id);
         return mapper.toProductDto(p);
     }
 
@@ -316,7 +324,7 @@ public class ProductService {
     public Map<String, Object> listSellerProducts(Artisan artisan, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 50);
-        Page<Product> result = productRepository.findByArtisanIdOrderByCreatedAtDesc(
+        Page<Product> result = productRepository.findByArtisanIdAndDeletedAtIsNullOrderByCreatedAtDesc(
                 artisan.getId(), PageRequest.of(safePage, safeSize)
         );
         Map<String, Object> response = new LinkedHashMap<>();
@@ -330,35 +338,31 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getSellerProduct(Artisan artisan, Long id) {
-        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+        Product p = productRepository.findByIdAndArtisanIdAndDeletedAtIsNull(id, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
         return mapper.toProductDto(p);
     }
 
     @Transactional
     public Map<String, Object> updateProductForArtisan(Artisan artisan, Long id, Map<String, Object> patch) {
-        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+        Product p = productRepository.findByIdAndArtisanIdAndDeletedAtIsNull(id, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
         Map<String, Object> updated = updateProduct(p.getId(), patch);
-        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
+        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrueAndDeletedAtIsNull(artisan.getId()));
         artisanRepository.save(artisan);
         return updated;
     }
 
     @Transactional
     public void deleteProductForArtisan(Artisan artisan, Long id) {
-        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+        Product p = productRepository.findByIdAndArtisanIdAndDeletedAtIsNull(id, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
-        Long pid = p.getId();
-        productRepository.delete(p);
-        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
-        artisanRepository.save(artisan);
-        realtimeEventService.publishAfterCommit(() -> realtimeEventService.broadcastProductDeleted(pid));
+        performSafeDelete(p, artisan);
     }
 
     @Transactional(readOnly = true)
     public Map<String, Object> buildGemExportForArtisan(Artisan artisan, Long id) {
-        Product p = productRepository.findByIdAndArtisanId(id, artisan.getId())
+        Product p = productRepository.findByIdAndArtisanIdAndDeletedAtIsNull(id, artisan.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
         return buildGemExport(p.getId());
     }
@@ -366,11 +370,36 @@ public class ProductService {
     @Transactional
     public void deleteProduct(Long id) {
         Product p = productRepository.findById(id)
+                .filter(prod -> prod.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
-        Artisan artisan = p.getArtisan();
+        performSafeDelete(p, p.getArtisan());
+    }
+
+    /**
+     * Safely deletes a product even when buyers have saved, messaged, inquired, or ordered it:
+     * - Detaches saved_products join rows and nulls chat_messages.product_id (snapshots remain).
+     * - Hard-deletes the row when no inquiries or orders reference it.
+     * - Soft-deletes (sets deletedAt + unpublishes) when inquiries or orders exist so historical
+     *   transactions stay intact without hitting MySQL foreign-key constraint errors.
+     */
+    private void performSafeDelete(Product p, Artisan artisan) {
         Long pid = p.getId();
-        productRepository.delete(p);
-        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrue(artisan.getId()));
+        buyerProfileRepository.deleteSavedProductLinks(pid);
+        chatMessageRepository.detachProduct(pid);
+
+        boolean hasTransactions = buyerInquiryRepository.countByProductId(pid) > 0
+                || marketplaceOrderRepository.countByProductId(pid) > 0;
+        if (hasTransactions) {
+            p.setDeletedAt(java.time.Instant.now());
+            p.setPublished(false);
+            p.setModerated(false);
+            p.setStatus(ProductStatus.draft);
+            productRepository.save(p);
+        } else {
+            productRepository.delete(p);
+        }
+
+        artisan.setActiveListings((int) productRepository.countByArtisanIdAndPublishedTrueAndDeletedAtIsNull(artisan.getId()));
         artisanRepository.save(artisan);
         realtimeEventService.publishAfterCommit(() -> realtimeEventService.broadcastProductDeleted(pid));
     }

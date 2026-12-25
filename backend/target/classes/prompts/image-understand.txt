@@ -1,16 +1,22 @@
 TASK: Analyze the provided product photograph and report ONLY facts that are clearly visible.
 Do NOT invent details, brands, certifications, or categories that are not visible.
+Do NOT trust any filename or user-selected category over what is actually visible in the photo.
 
 Respond ONLY with valid JSON matching this exact schema (no markdown fences, no commentary):
 {
-  "productType": "specific visible object, e.g. blue and white ceramic vase, handloom silk saree, brass lamp",
+  "productType": "specific visible object, e.g. blue and white ceramic vase, handloom silk saree, brass diya lamp",
   "detectedCategory": "textile|pottery|metalwork|wood|jewelry|other",
+  "colorNames": ["cobalt blue", "ivory white"],
   "dominantColors": ["#HEX1", "#HEX2", "#HEX3", "#HEX4", "#HEX5"],
   "patternDescription": "one-line description of visible pattern, weave, carving, or painted motifs",
-  "materialAppearance": "visible surface/material appearance",
+  "materialAppearance": "visible surface/material appearance, e.g. glazed ceramic, woven silk with zari border",
   "shapeDescription": "visible shape and silhouette",
+  "typicalUse": "one short phrase describing the real-world use case, e.g. holding fresh flowers, wearing as festive attire",
   "backgroundDescription": "what is currently behind the product",
   "lightingIssues": ["short issue if any"],
+  "isWearable": false,
+  "hasOpening": false,
   "isSingleProduct": true,
+  "productDetected": true,
   "confidence": 0.9
 }

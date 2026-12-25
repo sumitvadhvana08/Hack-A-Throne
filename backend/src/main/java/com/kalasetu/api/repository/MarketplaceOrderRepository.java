@@ -16,6 +16,7 @@ public interface MarketplaceOrderRepository extends JpaRepository<MarketplaceOrd
     Page<MarketplaceOrder> findByArtisanIdAndStatusOrderByCreatedAtDesc(Long artisanId, OrderStatus status, Pageable pageable);
     Optional<MarketplaceOrder> findByIdAndArtisanId(Long id, Long artisanId);
     long countByArtisanIdAndStatus(Long artisanId, OrderStatus status);
+    long countByProductId(Long productId);
     List<MarketplaceOrder> findByBuyerIdOrderByCreatedAtDesc(Long buyerId);
     Optional<MarketplaceOrder> findByInquiryId(Long inquiryId);
 }

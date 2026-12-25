@@ -5,7 +5,7 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Configuration properties for Cloudflare Workers AI (FLUX.1 Schnell).
+ * Configuration properties for Cloudflare Workers AI (FLUX.2 Klein 9B image editing).
  * Never log or expose apiToken or accountId in API responses.
  */
 @Getter

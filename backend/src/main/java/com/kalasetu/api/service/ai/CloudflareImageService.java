@@ -35,6 +35,8 @@ import java.util.UUID;
 public class CloudflareImageService {
 
     private static final int FLUX2_MAX_INPUT_DIM = 508;
+    private static final int MAX_TRANSIENT_RETRIES = 2;
+    private static final long MAX_RETRY_SLEEP_MS = 10_000L;
 
     private final CloudflareProperties properties;
     private final ObjectMapper objectMapper;
@@ -75,9 +77,6 @@ public class CloudflareImageService {
         }
 
         String safePrompt = prompt == null ? "" : prompt.trim();
-        if (safePrompt.length() > 2048) {
-            safePrompt = safePrompt.substring(0, 2048);
-        }
         byte[] refBytes = downscaleForFlux2(originalImageBytes);
         int outW = clampOutputDim(width);
         int outH = clampOutputDim(height);
@@ -86,54 +85,116 @@ public class CloudflareImageService {
                 + properties.getAccountId().trim()
                 + "/ai/run/" + properties.getModel().trim();
 
-        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-        form.add("prompt", safePrompt);
-        form.add("input_image_0", new ByteArrayResource(refBytes) {
-            @Override
-            public String getFilename() {
-                return "input_product.jpg";
-            }
-        });
-        form.add("width", String.valueOf(outW));
-        form.add("height", String.valueOf(outH));
-
         String reqId = "cf2-" + UUID.randomUUID().toString().substring(0, 8);
         long start = System.currentTimeMillis();
         log.info(">>> [CLOUDFLARE FLUX.2 EDIT] requestId={} ts={} model={} refBytes={} out={}x{} promptLen={}",
                 reqId, Instant.now(), properties.getModel(), refBytes.length, outW, outH, safePrompt.length());
 
+        // Attempt full prompt first so IDENTITY LOCK at the end is never silently truncated.
+        // On HTTP 429/503, retry up to MAX_TRANSIENT_RETRIES honoring Retry-After.
+        // On HTTP 400 prompt-length rejection, retry once with a compact version keeping FACTS + LOCK.
+        boolean compactTried = false;
+        String currentPrompt = safePrompt;
+        for (int attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+            MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+            form.add("prompt", currentPrompt);
+            form.add("input_image_0", new ByteArrayResource(refBytes) {
+                @Override
+                public String getFilename() {
+                    return "input_product.jpg";
+                }
+            });
+            form.add("width", String.valueOf(outW));
+            form.add("height", String.valueOf(outH));
+
+            try {
+                var response = restClient.post()
+                        .uri(url)
+                        .header("Authorization", "Bearer " + properties.getApiToken().trim())
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .body(form)
+                        .retrieve()
+                        .toEntity(byte[].class);
+
+                long ms = System.currentTimeMillis() - start;
+                byte[] rawBytes = response.getBody();
+                MediaType ct = response.getHeaders().getContentType();
+
+                if (rawBytes == null || rawBytes.length == 0) {
+                    log.warn("<<< [CLOUDFLARE FLUX.2 RESPONSE] requestId={} status=empty durationMs={}", reqId, ms);
+                    return new GenerationResult(null, null, "Cloudflare FLUX.2 returned an empty response.");
+                }
+                if (ct != null && "image".equalsIgnoreCase(ct.getType())) {
+                    String ext = "png".equalsIgnoreCase(ct.getSubtype()) ? "png" : "jpg";
+                    log.info("<<< [CLOUDFLARE FLUX.2 RESPONSE] requestId={} status=200 contentType={} bytes={} durationMs={} attempt={}",
+                            reqId, ct, rawBytes.length, ms, attempt);
+                    return new GenerationResult(rawBytes, ext, null);
+                }
+                return parseJsonResponse(reqId, ms, rawBytes);
+            } catch (RestClientResponseException ex) {
+                int status = ex.getStatusCode().value();
+                String bodyLower = ex.getResponseBodyAsString() == null ? "" : ex.getResponseBodyAsString().toLowerCase();
+                if (status == 400 && !compactTried && currentPrompt.length() > 1900
+                        && (bodyLower.contains("prompt") || bodyLower.contains("length") || bodyLower.contains("max"))) {
+                    compactTried = true;
+                    currentPrompt = compactPreservingLock(currentPrompt, 1900);
+                    log.warn("<<< [CLOUDFLARE FLUX.2] requestId={} promptLen={} rejected with 400; retrying compact={} preserving IDENTITY LOCK",
+                            reqId, safePrompt.length(), currentPrompt.length());
+                    continue;
+                }
+                if ((status == 429 || status == 503) && attempt < MAX_TRANSIENT_RETRIES) {
+                    long sleepMs = computeRetrySleepMs(ex, attempt);
+                    log.warn("<<< [CLOUDFLARE FLUX.2] requestId={} httpStatus={} attempt={} retrying in {}ms",
+                            reqId, status, attempt, sleepMs);
+                    sleepQuietly(sleepMs);
+                    continue;
+                }
+                return handleHttpError(reqId, start, ex);
+            } catch (Exception ex) {
+                long ms = System.currentTimeMillis() - start;
+                log.warn("<<< [CLOUDFLARE FLUX.2 ERROR] requestId={} error={} durationMs={}",
+                        reqId, ex.getClass().getSimpleName(), ms);
+                return new GenerationResult(null, null,
+                        "Cloudflare FLUX.2 request timed out or failed. Basic enhancement was applied instead.");
+            }
+        }
+        return new GenerationResult(null, null, "Cloudflare FLUX.2 request exceeded retry limit.");
+    }
+
+    String compactPreservingLock(String fullPrompt, int maxLen) {
+        int factsIdx = fullPrompt.indexOf("PRODUCT FACTS");
+        if (factsIdx > 0) {
+            String tail = fullPrompt.substring(factsIdx);
+            if (tail.length() <= maxLen) {
+                String head = "Reimagine ONLY the scene as a world-class commercial e-commerce photograph while keeping the exact product from input_image_0 completely unchanged.\n\n";
+                if (head.length() + tail.length() <= maxLen) {
+                    return head + tail;
+                }
+                return tail;
+            }
+            return tail.substring(0, maxLen);
+        }
+        return fullPrompt.length() <= maxLen ? fullPrompt : fullPrompt.substring(fullPrompt.length() - maxLen);
+    }
+
+    private long computeRetrySleepMs(RestClientResponseException ex, int attempt) {
+        String ra = ex.getResponseHeaders() != null ? ex.getResponseHeaders().getFirst("Retry-After") : null;
+        if (ra != null && !ra.isBlank()) {
+            try {
+                long secs = Long.parseLong(ra.trim());
+                return Math.min(MAX_RETRY_SLEEP_MS, Math.max(500L, secs * 1000L));
+            } catch (NumberFormatException ignored) {
+                // fall back to exponential backoff
+            }
+        }
+        return Math.min(MAX_RETRY_SLEEP_MS, 1500L * (1L << attempt));
+    }
+
+    private void sleepQuietly(long ms) {
         try {
-            var response = restClient.post()
-                    .uri(url)
-                    .header("Authorization", "Bearer " + properties.getApiToken().trim())
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(form)
-                    .retrieve()
-                    .toEntity(byte[].class);
-
-            long ms = System.currentTimeMillis() - start;
-            byte[] rawBytes = response.getBody();
-            MediaType ct = response.getHeaders().getContentType();
-
-            if (rawBytes == null || rawBytes.length == 0) {
-                log.warn("<<< [CLOUDFLARE FLUX.2 RESPONSE] requestId={} status=empty durationMs={}", reqId, ms);
-                return new GenerationResult(null, null, "Cloudflare FLUX.2 returned an empty response.");
-            }
-            if (ct != null && "image".equalsIgnoreCase(ct.getType())) {
-                String ext = "png".equalsIgnoreCase(ct.getSubtype()) ? "png" : "jpg";
-                log.info("<<< [CLOUDFLARE FLUX.2 RESPONSE] requestId={} status=200 contentType={} bytes={} durationMs={}",
-                        reqId, ct, rawBytes.length, ms);
-                return new GenerationResult(rawBytes, ext, null);
-            }
-            return parseJsonResponse(reqId, ms, rawBytes);
-        } catch (RestClientResponseException ex) {
-            return handleHttpError(reqId, start, ex);
-        } catch (Exception ex) {
-            long ms = System.currentTimeMillis() - start;
-            log.warn("<<< [CLOUDFLARE FLUX.2 ERROR] requestId={} error={} durationMs={}",
-                    reqId, ex.getClass().getSimpleName(), ms);
-            return new GenerationResult(null, null,
-                    "Cloudflare FLUX.2 request timed out or failed. Basic enhancement was applied instead.");
+            Thread.sleep(ms);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         }
     }
 
