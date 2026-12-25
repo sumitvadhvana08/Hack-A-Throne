@@ -4,14 +4,12 @@ import {
   Check,
   Columns2,
   Download,
-  ImagePlus,
   Info,
   Loader2,
   RefreshCw,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
-  Sparkles,
   Undo2,
   Upload,
   X,
@@ -99,11 +97,9 @@ export function StandaloneStudio({
   const [category, setCategory] = useState<CraftCategory>(products[0]?.category || "pottery");
   const [targetProductId, setTargetProductId] = useState<string>(products[0]?.id || "");
 
-  // Active applied edits vs draft edits inside "Edit Image" panel
+  // Active live edits on the right-side studio panel
   const [applied, setApplied] = useState<StudioEditState>(DEFAULT_EDIT);
-  const [draft, setDraft] = useState<StudioEditState>(DEFAULT_EDIT);
   const [history, setHistory] = useState<StudioEditState[]>([]);
-  const [editorOpen, setEditorOpen] = useState(false);
 
   // Comparison view mode: side-by-side (default per requirements) or slider
   const [compareMode, setCompareMode] = useState<"side" | "slider">("side");
@@ -127,7 +123,7 @@ export function StandaloneStudio({
   const [savingToProduct, setSavingToProduct] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
 
-  const activeParams = editorOpen ? draft : applied;
+  const activeParams = applied;
 
   // Keep target product synced when products list updates
   useEffect(() => {
@@ -258,22 +254,12 @@ export function StandaloneStudio({
     e.target.value = "";
   }
 
-  function openEditor() {
-    setDraft(applied);
-    setEditorOpen(true);
+  function updateEdit(patch: Partial<StudioEditState>, recordHistory = true) {
     setSuccessMsg(null);
-  }
-
-  function applyEditorChanges() {
-    setHistory((prev) => [...prev.slice(-14), applied]);
-    setApplied(draft);
-    setEditorOpen(false);
-    setSuccessMsg(st.editsApplied);
-  }
-
-  function cancelEditorChanges() {
-    setDraft(applied);
-    setEditorOpen(false);
+    if (recordHistory) {
+      setHistory((prev) => [...prev.slice(-14), applied]);
+    }
+    setApplied((prev) => ({ ...prev, ...patch }));
   }
 
   function handleUndo() {
@@ -281,34 +267,23 @@ export function StandaloneStudio({
     const prevState = history[history.length - 1];
     setHistory((prev) => prev.slice(0, -1));
     setApplied(prevState);
-    setDraft(prevState);
   }
 
   function handleResetAll() {
     setHistory((prev) => [...prev.slice(-14), applied]);
     setApplied(NEUTRAL_EDIT);
-    setDraft(NEUTRAL_EDIT);
     setSuccessMsg(null);
   }
 
   function handleRegenerate() {
     setHistory((prev) => [...prev.slice(-14), applied]);
     setApplied(DEFAULT_EDIT);
-    setDraft(DEFAULT_EDIT);
     setRegenTick((t) => t + 1);
     setSuccessMsg(null);
   }
 
   function applyPreset(next: Partial<StudioEditState>) {
-    const base = editorOpen ? draft : applied;
-    const updated: StudioEditState = { ...base, ...next, removeBackground: next.backdrop !== "original" };
-    if (editorOpen) {
-      setDraft(updated);
-    } else {
-      setHistory((prev) => [...prev.slice(-14), applied]);
-      setApplied(updated);
-      setDraft(updated);
-    }
+    updateEdit({ ...next, removeBackground: next.backdrop !== "original" });
   }
 
   async function handleAICheck() {
@@ -330,7 +305,6 @@ export function StandaloneStudio({
         setHistory((prev) => [...prev.slice(-14), applied]);
         const nextBackdrop = res.analysis.recommendedBackdrop;
         setApplied((prev) => ({ ...prev, backdrop: nextBackdrop, removeBackground: true }));
-        setDraft((prev) => ({ ...prev, backdrop: nextBackdrop, removeBackground: true }));
       } else {
         setStatusNotice(res.message);
       }
@@ -381,13 +355,7 @@ export function StandaloneStudio({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1.5 max-w-2xl">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="seller-badge seller-badge-info">{st.eyebrow}</span>
-            <span className={`seller-badge ${geminiConfigured ? "seller-badge-success" : "seller-badge-warn"}`}>
-              {geminiConfigured ? s.common.aiActive : s.common.aiNotConfigured}
-            </span>
-          </div>
+        <div className="space-y-1 max-w-2xl">
           <h1 className="seller-display text-2xl sm:text-3xl seller-heading">{st.title}</h1>
           <p className="text-sm seller-muted leading-relaxed">{st.subtitle}</p>
         </div>
@@ -396,12 +364,12 @@ export function StandaloneStudio({
           <button
             type="button"
             onClick={startCamera}
-            className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-sm flex items-center gap-2 cursor-pointer"
+            className="seller-btn-secondary min-h-[42px] px-4 rounded-full text-sm flex items-center gap-2 cursor-pointer"
           >
             <Camera className="w-4 h-4" />
             <span>{st.cameraBtn}</span>
           </button>
-          <label className="seller-btn-primary min-h-[44px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer">
+          <label className="seller-btn-primary min-h-[42px] px-5 rounded-full text-sm flex items-center gap-2 cursor-pointer">
             <Upload className="w-4 h-4" />
             <span>{st.uploadBtn}</span>
             <input
@@ -412,15 +380,6 @@ export function StandaloneStudio({
               className="hidden"
             />
           </label>
-        </div>
-      </div>
-
-      {/* Honest AI engine status banner */}
-      <div className={`rounded-2xl px-4 py-3 text-xs leading-relaxed flex items-start gap-2.5 ${geminiConfigured ? "seller-alert-info" : "seller-alert-warn"}`}>
-        <Info className="w-4 h-4 shrink-0 mt-0.5" />
-        <div>
-          <strong className="font-semibold">{st.apiNoticeTitle}: </strong>
-          {geminiConfigured ? st.apiConfiguredNote : st.apiUnavailableNote}
         </div>
       </div>
 
@@ -485,419 +444,25 @@ export function StandaloneStudio({
 
       {/* Main Studio Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Main Preview Area: BEFORE (small) + AFTER (large) side by side, or Slider */}
-        <div className="xl:col-span-8 seller-card p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCompareMode("side")}
-                className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                  compareMode === "side" ? "seller-nav-item-active" : "seller-btn-secondary"
-                }`}
-              >
-                <Columns2 className="w-3.5 h-3.5" />
-                <span>{st.viewSideBySide}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCompareMode("slider")}
-                className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                  compareMode === "slider" ? "seller-nav-item-active" : "seller-btn-secondary"
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{st.viewSlider}</span>
-              </button>
-            </div>
-
-            <span className="text-[11px] seller-muted">{st.historyLabel}</span>
-          </div>
-
-          {compareMode === "side" ? (
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
-              {/* Small BEFORE preview */}
-              <div className="sm:col-span-4 flex flex-col gap-2">
-                <div className="relative rounded-[28px] overflow-hidden border seller-divider seller-checker-bg aspect-square sm:aspect-[4/5] flex items-center justify-center">
-                  <img
-                    src={sourceUrl}
-                    alt={st.beforeLabel}
-                    className="w-full h-full object-contain"
-                  />
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-[#0c1a3d]/85 text-white">
-                    {st.beforeLabel}
-                  </span>
-                </div>
-                <p className="text-[11px] seller-muted text-center">{st.bgPreserveNote}</p>
-              </div>
-
-              {/* Main larger AFTER preview */}
-              <div className="sm:col-span-8 flex flex-col gap-2">
-                <div className="relative rounded-[32px] overflow-hidden border seller-divider seller-checker-bg aspect-[4/3] flex items-center justify-center">
-                  {enhanced ? (
-                    <img
-                      src={enhanced}
-                      alt={st.afterLabel}
-                      className={`w-full h-full object-contain transition-opacity duration-200 ${processing ? "opacity-60" : "opacity-100"}`}
-                    />
-                  ) : (
-                    <p className="text-xs seller-muted">{st.noImageYet}</p>
-                  )}
-                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-[#c6f03a] text-[#0c1a3d] shadow-sm">
-                    {processing ? st.processing : st.afterLabel}
-                  </span>
-                  {processing && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <Loader2 className="w-8 h-8 animate-spin text-[#477fe8]" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3] select-none">
-                <img
-                  src={sourceUrl}
-                  alt={st.beforeLabel}
-                  className="absolute inset-0 w-full h-full object-contain"
-                />
-                {enhanced && (
-                  <div
-                    className="absolute inset-0 overflow-hidden"
-                    style={{ clipPath: `inset(0 0 0 ${sliderPos}%)` }}
-                  >
-                    <img
-                      src={enhanced}
-                      alt={st.afterLabel}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                )}
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-[#477fe8] pointer-events-none"
-                  style={{ left: `${sliderPos}%` }}
-                />
-                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0c1a3d]/85 text-[10px] font-bold tracking-wider text-white">
-                  {st.beforeLabel}
-                </span>
-                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#c6f03a] text-[10px] font-bold tracking-wider text-[#0c1a3d]">
-                  {processing ? st.processing : st.afterLabel}
-                </span>
-              </div>
-              <div className="flex items-center gap-3 px-1">
-                <span className="text-[11px] font-semibold seller-muted">{st.beforeLabel}</span>
-                <input
-                  type="range"
-                  min={5}
-                  max={95}
-                  value={sliderPos}
-                  onChange={(e) => setSliderPos(Number(e.target.value))}
-                  aria-label="Compare before and after"
-                  className="seller-range flex-1"
-                />
-                <span className="text-[11px] font-semibold seller-muted">{st.afterLabel}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Action Toolbar */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t seller-divider">
-            <button
-              type="button"
-              onClick={() => (editorOpen ? setEditorOpen(false) : openEditor())}
-              className={`min-h-[44px] px-4 rounded-full text-sm flex items-center gap-2 cursor-pointer ${
-                editorOpen ? "seller-btn-ink" : "seller-btn-secondary"
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>{editorOpen ? st.closeEditorBtn : st.editImageBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleRegenerate}
-              className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${processing ? "animate-spin" : ""}`} />
-              <span>{st.regenerateBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetAll}
-              className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>{st.resetBtn}</span>
-            </button>
-
-            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-              <button
-                type="button"
-                onClick={() => enhanced && exportResizedDownload(enhanced, 1080, activeParams.format, "kalasetu-studio-1080")}
-                className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>{st.export1080}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAttachOpen(true)}
-                disabled={!products.length || !enhanced}
-                className="seller-btn-primary min-h-[44px] px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <Check className="w-4 h-4" />
-                <span>{st.saveEnhancedBtn}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="hidden">
-            {false && (
-              <button type="button" onClick={() => onUseForNewListing?.(sourceUrl, enhanced || sourceUrl, category)}>
-                {st.useForNewListingBtn}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Right Panel: Presets OR Active Image Editor */}
-        <aside className="xl:col-span-4 space-y-5">
-          {editorOpen ? (
-            <div className="seller-card p-5 space-y-5">
-              <div className="flex items-center justify-between">
-                <h2 className="seller-display text-base seller-heading flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4" />
-                  {st.editImageBtn}
-                </h2>
-                <button
-                  type="button"
-                  onClick={cancelEditorChanges}
-                  aria-label={s.common.close}
-                  className="p-1.5 rounded-full seller-btn-secondary cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Rotate controls */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold seller-heading">{st.rotateLabel}</span>
-                  <span className="font-mono seller-muted tabular-nums">{draft.rotationDeg}°</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDraft((d) => ({ ...d, rotationDeg: (d.rotationDeg - 90 + 360) % 360 }))}
-                    className="seller-btn-secondary min-h-[40px] rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{st.rotateLeft}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraft((d) => ({ ...d, rotationDeg: (d.rotationDeg + 90) % 360 }))}
-                    className="seller-btn-secondary min-h-[40px] rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCw className="w-3.5 h-3.5" />
-                    <span>{st.rotateRight}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Crop ratio & zoom */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold seller-heading">{st.cropRatio}</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["1:1", "4:3", "4:5"] as AspectFormat[]).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setDraft((d) => ({ ...d, format: f }))}
-                      className={`min-h-[38px] rounded-xl font-mono text-xs font-semibold cursor-pointer ${
-                        draft.format === f ? "seller-nav-item-active" : "seller-btn-secondary"
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <StudioSlider
-                label={st.cropZoom}
-                value={Math.round(draft.cropZoom * 100)}
-                min={100}
-                max={220}
-                suffix="%"
-                onChange={(v) => setDraft((d) => ({ ...d, cropZoom: v / 100 }))}
-              />
-
-              {/* Background selector */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold seller-heading">{st.bgTitle}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {bgChoices.map((bg) => (
-                    <button
-                      key={bg.id}
-                      type="button"
-                      onClick={() =>
-                        setDraft((d) => ({
-                          ...d,
-                          backdrop: bg.id,
-                          removeBackground: bg.id !== "original",
-                        }))
-                      }
-                      className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer ${
-                        draft.backdrop === bg.id ? "seller-nav-item-active" : "seller-btn-secondary"
-                      }`}
-                    >
-                      <span
-                        className="w-4 h-4 rounded-full border border-black/15 shrink-0"
-                        style={{
-                          background:
-                            bg.id === "original"
-                              ? "linear-gradient(135deg, #94a3b8 50%, #e2e8f0 50%)"
-                              : bg.swatch,
-                        }}
-                      />
-                      <span className="truncate">{bg.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Adjustments */}
-              <StudioSlider
-                label={st.brightness}
-                value={draft.brightness}
-                min={-30}
-                max={35}
-                onChange={(v) => setDraft((d) => ({ ...d, brightness: v }))}
-              />
-              <StudioSlider
-                label={st.contrast}
-                value={draft.contrast}
-                min={-25}
-                max={35}
-                onChange={(v) => setDraft((d) => ({ ...d, contrast: v }))}
-              />
-              <StudioSlider
-                label={st.saturation}
-                value={draft.saturation}
-                min={-30}
-                max={35}
-                onChange={(v) => setDraft((d) => ({ ...d, saturation: v }))}
-              />
-              <StudioSlider
-                label={st.sharpness}
-                value={draft.sharpness}
-                min={0}
-                max={35}
-                onChange={(v) => setDraft((d) => ({ ...d, sharpness: v }))}
-              />
-
-              <div className="flex gap-2 pt-2 border-t seller-divider">
-                <button
-                  type="button"
-                  onClick={() => setDraft(NEUTRAL_EDIT)}
-                  className="seller-btn-secondary min-h-[44px] px-4 rounded-full text-xs cursor-pointer"
-                >
-                  {st.resetBtn}
-                </button>
-                <button
-                  type="button"
-                  onClick={applyEditorChanges}
-                  className="seller-btn-primary flex-1 min-h-[44px] px-4 rounded-full text-sm flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>{st.applyChangesBtn}</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="seller-card p-5 space-y-5">
-              <div className="space-y-2.5">
-                <p className="text-xs font-semibold seller-muted uppercase tracking-wider">{st.presetsTitle}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {presets.map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() =>
-                        applyPreset({
-                          backdrop: p.backdrop,
-                          brightness: p.brightness,
-                          contrast: p.contrast,
-                          saturation: p.saturation,
-                          sharpness: p.sharpness,
-                        })
-                      }
-                      className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold cursor-pointer ${
-                        applied.backdrop === p.backdrop && applied.removeBackground
-                          ? "seller-nav-item-active"
-                          : "seller-btn-secondary"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="flex items-center justify-between gap-3 text-sm cursor-pointer p-3 seller-card-sub">
-                <span className="font-medium seller-heading text-xs">{st.bgCleanupToggle}</span>
-                <input
-                  type="checkbox"
-                  checked={applied.removeBackground && applied.backdrop !== "original"}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setHistory((prev) => [...prev.slice(-14), applied]);
-                    setApplied((prev) => ({
-                      ...prev,
-                      removeBackground: checked,
-                      backdrop: checked && prev.backdrop === "original" ? "white" : prev.backdrop,
-                    }));
-                  }}
-                  className="w-4 h-4 accent-[#477fe8] cursor-pointer"
-                />
-              </label>
-
-              {uploadedPhotos.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold seller-muted uppercase tracking-wider">
-                    {st.galleryLabel} ({uploadedPhotos.length})
-                  </p>
-                  <div className="grid grid-cols-4 gap-2">
-                    {uploadedPhotos.map((ph) => (
-                      <button
-                        key={ph.id}
-                        type="button"
-                        onClick={() => {
-                          setSourceUrl(ph.url);
-                          setAnalysis(null);
-                        }}
-                        className={`rounded-xl overflow-hidden border-2 cursor-pointer aspect-square ${
-                          sourceUrl === ph.url ? "border-[#477fe8]" : "border-transparent"
-                        }`}
-                        title={ph.name}
-                      >
-                        <img src={ph.url} alt={ph.name} className="w-full h-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
+        {/* Left Column: My Products Strip + Main Preview Card */}
+        <div className="xl:col-span-8 space-y-4">
+          {/* My Products & Uploaded Photos above the image */}
+          {(products.length > 0 || uploadedPhotos.length > 0) && (
+            <div className="seller-card p-4 space-y-3">
               {products.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold seller-muted uppercase tracking-wider">{st.catalogPicker}</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {products.slice(0, 6).map((p) => {
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold seller-muted uppercase tracking-wider">
+                      {st.catalogPicker}
+                    </p>
+                    <span className="text-[11px] seller-muted font-mono tabular-nums">
+                      {products.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                    {products.map((p) => {
                       const pickSrc = p.originalImageUrl || p.imageUrl;
+                      const isActive = sourceUrl === pickSrc;
                       return (
                         <button
                           key={p.id}
@@ -908,8 +473,10 @@ export function StandaloneStudio({
                             setTargetProductId(p.id);
                             setAnalysis(null);
                           }}
-                          className={`rounded-xl overflow-hidden border-2 cursor-pointer aspect-square ${
-                            sourceUrl === pickSrc ? "border-[#477fe8]" : "border-transparent"
+                          className={`group shrink-0 w-16 h-16 rounded-2xl overflow-hidden border-2 cursor-pointer transition-all ${
+                            isActive
+                              ? "border-[#477fe8] ring-2 ring-[#477fe8]/25"
+                              : "border-transparent hover:border-[#477fe8]/50"
                           }`}
                           title={language === "hi" ? p.titleHi : p.titleEn}
                         >
@@ -920,8 +487,416 @@ export function StandaloneStudio({
                   </div>
                 </div>
               )}
+
+              {uploadedPhotos.length > 0 && (
+                <div className={`space-y-2 ${products.length > 0 ? "pt-2.5 border-t seller-divider" : ""}`}>
+                  <p className="text-xs font-semibold seller-muted uppercase tracking-wider">
+                    {st.galleryLabel} ({uploadedPhotos.length})
+                  </p>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {uploadedPhotos.map((ph) => (
+                      <button
+                        key={ph.id}
+                        type="button"
+                        onClick={() => {
+                          setSourceUrl(ph.url);
+                          setAnalysis(null);
+                        }}
+                        className={`shrink-0 w-14 h-14 rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
+                          sourceUrl === ph.url ? "border-[#477fe8] ring-2 ring-[#477fe8]/25" : "border-transparent"
+                        }`}
+                        title={ph.name}
+                      >
+                        <img src={ph.url} alt={ph.name} className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
+
+          {/* Main Preview Card */}
+          <div className="seller-card p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCompareMode("side")}
+                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    compareMode === "side" ? "seller-nav-item-active" : "seller-btn-secondary"
+                  }`}
+                >
+                  <Columns2 className="w-3.5 h-3.5" />
+                  <span>{st.viewSideBySide}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompareMode("slider")}
+                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    compareMode === "slider" ? "seller-nav-item-active" : "seller-btn-secondary"
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{st.viewSlider}</span>
+                </button>
+              </div>
+
+              {/* Icon-only Download button in upper right corner */}
+              <button
+                type="button"
+                disabled={!enhanced}
+                onClick={() =>
+                  enhanced &&
+                  exportResizedDownload(enhanced, 1080, activeParams.format, "kalasetu-studio-1080")
+                }
+                aria-label={st.export1080}
+                title={st.export1080}
+                className="seller-btn-secondary size-9 rounded-full grid place-items-center cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            </div>
+
+            {compareMode === "side" ? (
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
+                {/* Small BEFORE preview */}
+                <div className="sm:col-span-4 flex flex-col gap-2">
+                  <div className="relative rounded-[28px] overflow-hidden border seller-divider seller-checker-bg aspect-square sm:aspect-[4/5] flex items-center justify-center">
+                    <img
+                      src={sourceUrl}
+                      alt={st.beforeLabel}
+                      className="w-full h-full object-contain"
+                    />
+                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-[#0c1a3d]/85 text-white">
+                      {st.beforeLabel}
+                    </span>
+                  </div>
+                  <p className="text-[11px] seller-muted text-center">{st.bgPreserveNote}</p>
+                </div>
+
+                {/* Main larger AFTER preview */}
+                <div className="sm:col-span-8 flex flex-col gap-2">
+                  <div
+                    className={`relative rounded-[32px] overflow-hidden border seller-divider seller-checker-bg flex items-center justify-center ${
+                      applied.format === "1:1"
+                        ? "aspect-square max-h-[460px] w-full mx-auto"
+                        : applied.format === "4:5"
+                          ? "aspect-[4/5] max-h-[480px] mx-auto w-full"
+                          : "aspect-[4/3]"
+                    }`}
+                  >
+                    {enhanced ? (
+                      <img
+                        src={enhanced}
+                        alt={st.afterLabel}
+                        className={`w-full h-full object-contain transition-opacity duration-200 ${processing ? "opacity-60" : "opacity-100"}`}
+                      />
+                    ) : (
+                      <p className="text-xs seller-muted">{st.noImageYet}</p>
+                    )}
+                    <span className="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-[#c6f03a] text-[#0c1a3d] shadow-sm">
+                      {processing ? st.processing : st.afterLabel}
+                    </span>
+                    {processing && (
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <Loader2 className="w-8 h-8 animate-spin text-[#477fe8]" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div
+                  className={`relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg select-none ${
+                    applied.format === "1:1"
+                      ? "aspect-square max-h-[480px] mx-auto w-full"
+                      : applied.format === "4:5"
+                        ? "aspect-[4/5] max-h-[500px] mx-auto w-full"
+                        : "aspect-[4/3]"
+                  }`}
+                >
+                  <img
+                    src={sourceUrl}
+                    alt={st.beforeLabel}
+                    className="absolute inset-0 w-full h-full object-contain"
+                  />
+                  {enhanced && (
+                    <div
+                      className="absolute inset-0 overflow-hidden"
+                      style={{ clipPath: `inset(0 0 0 ${sliderPos}%)` }}
+                    >
+                      <img
+                        src={enhanced}
+                        alt={st.afterLabel}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  )}
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-[#477fe8] pointer-events-none"
+                    style={{ left: `${sliderPos}%` }}
+                  />
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0c1a3d]/85 text-[10px] font-bold tracking-wider text-white">
+                    {st.beforeLabel}
+                  </span>
+                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#c6f03a] text-[10px] font-bold tracking-wider text-[#0c1a3d]">
+                    {processing ? st.processing : st.afterLabel}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 px-1">
+                  <span className="text-[11px] font-semibold seller-muted">{st.beforeLabel}</span>
+                  <input
+                    type="range"
+                    min={5}
+                    max={95}
+                    value={sliderPos}
+                    onChange={(e) => setSliderPos(Number(e.target.value))}
+                    aria-label="Compare before and after"
+                    className="seller-range flex-1"
+                  />
+                  <span className="text-[11px] font-semibold seller-muted">{st.afterLabel}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Compact Controls Bar below the image: Quick Presets & Highlighted Regenerate */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t seller-divider">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold seller-muted uppercase tracking-wider mr-1">
+                  {st.presetsTitle}
+                </span>
+                {presets.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() =>
+                      applyPreset({
+                        backdrop: p.backdrop,
+                        brightness: p.brightness,
+                        contrast: p.contrast,
+                        saturation: p.saturation,
+                        sharpness: p.sharpness,
+                      })
+                    }
+                    className={`h-8 px-3 rounded-full text-[11px] font-semibold cursor-pointer ${
+                      applied.backdrop === p.backdrop && applied.removeBackground
+                        ? "seller-nav-item-active"
+                        : "seller-btn-secondary"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRegenerate}
+                className="seller-btn-ink min-h-[38px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${processing ? "animate-spin" : ""}`} />
+                <span>{st.regenerateBtn}</span>
+              </button>
+            </div>
+
+            <div className="hidden">
+              {false && (
+                <button type="button" onClick={() => onUseForNewListing?.(sourceUrl, enhanced || sourceUrl, category)}>
+                  {st.useForNewListingBtn}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Panel: Compact Structured Studio Editing Controls */}
+        <aside className="xl:col-span-4 space-y-4">
+          <div className="seller-card p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b seller-divider">
+              <h2 className="seller-display text-sm seller-heading flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>{st.editImageBtn}</span>
+              </h2>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  className="seller-btn-secondary h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Undo2 className="w-3 h-3" />
+                  <span>{st.undoBtn}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Highlighted Remove & Replace Background toggle (placed in Edit Image box to balance height) */}
+            <label
+              className={`flex items-center justify-between gap-3 w-full min-h-[42px] px-3.5 rounded-xl text-xs cursor-pointer transition-all ${
+                applied.removeBackground && applied.backdrop !== "original"
+                  ? "seller-btn-primary shadow-xs"
+                  : "seller-btn-secondary"
+              }`}
+            >
+              <span className="font-bold">{st.bgCleanupToggle}</span>
+              <input
+                type="checkbox"
+                checked={applied.removeBackground && applied.backdrop !== "original"}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateEdit({
+                    removeBackground: checked,
+                    backdrop: checked && applied.backdrop === "original" ? "white" : applied.backdrop,
+                  });
+                }}
+                className="w-4 h-4 accent-[#0c1a3d] cursor-pointer shrink-0"
+              />
+            </label>
+
+            {/* Background Selector */}
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold seller-heading">{st.bgTitle}</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {bgChoices.map((bg) => (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() =>
+                      updateEdit({
+                        backdrop: bg.id,
+                        removeBackground: bg.id !== "original",
+                      })
+                    }
+                    className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      applied.backdrop === bg.id ? "seller-nav-item-active" : "seller-btn-secondary"
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                      style={{
+                        background:
+                          bg.id === "original"
+                            ? "linear-gradient(135deg, #94a3b8 50%, #e2e8f0 50%)"
+                            : bg.swatch,
+                      }}
+                    />
+                    <span className="truncate">{bg.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Crop Ratio & Rotate side by side */}
+            <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t seller-divider">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold seller-heading">{st.cropRatio}</p>
+                <div className="grid grid-cols-3 gap-1">
+                  {(["1:1", "4:3", "4:5"] as AspectFormat[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => updateEdit({ format: f })}
+                      className={`h-8 rounded-lg font-mono text-[11px] font-semibold cursor-pointer ${
+                        applied.format === f ? "seller-nav-item-active" : "seller-btn-secondary"
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold seller-heading">{st.rotateLabel}</span>
+                  <span className="font-mono seller-muted tabular-nums">{applied.rotationDeg}°</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateEdit({ rotationDeg: (applied.rotationDeg - 90 + 360) % 360 })}
+                    title={st.rotateLeft}
+                    aria-label={st.rotateLeft}
+                    className="seller-btn-secondary h-8 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateEdit({ rotationDeg: (applied.rotationDeg + 90) % 360 })}
+                    title={st.rotateRight}
+                    aria-label={st.rotateRight}
+                    className="seller-btn-secondary h-8 rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Crop/Zoom + Lighting & Color Adjustments */}
+            <div className="space-y-2 pt-2.5 border-t seller-divider">
+              <StudioSlider
+                label={st.cropZoom}
+                value={Math.round(applied.cropZoom * 100)}
+                min={100}
+                max={220}
+                suffix="%"
+                onChange={(v) => updateEdit({ cropZoom: v / 100 }, false)}
+              />
+              <StudioSlider
+                label={st.brightness}
+                value={applied.brightness}
+                min={-30}
+                max={35}
+                onChange={(v) => updateEdit({ brightness: v }, false)}
+              />
+              <StudioSlider
+                label={st.contrast}
+                value={applied.contrast}
+                min={-25}
+                max={35}
+                onChange={(v) => updateEdit({ contrast: v }, false)}
+              />
+              <StudioSlider
+                label={st.saturation}
+                value={applied.saturation}
+                min={-30}
+                max={35}
+                onChange={(v) => updateEdit({ saturation: v }, false)}
+              />
+              <StudioSlider
+                label={st.sharpness}
+                value={applied.sharpness}
+                min={0}
+                max={35}
+                onChange={(v) => updateEdit({ sharpness: v }, false)}
+              />
+            </div>
+
+            {/* Reset and Save at the bottom of the right side */}
+            <div className="flex items-center gap-2 pt-3 border-t seller-divider">
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="seller-btn-secondary min-h-[42px] px-3.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{st.resetBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAttachOpen(true)}
+                disabled={!products.length || !enhanced}
+                className="seller-btn-primary flex-1 min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Check className="w-4 h-4" />
+                <span className="truncate">{st.saveEnhancedBtn}</span>
+              </button>
+            </div>
+          </div>
 
           {/* AI Photo Feedback Card */}
           {analysis && (
@@ -1010,6 +985,14 @@ export function StandaloneStudio({
           </div>
         </div>
       )}
+      {/* Subtle AI Engine Status Footer Note */}
+      <p className="text-[11px] seller-muted leading-relaxed pt-3 border-t seller-divider flex items-start gap-1.5">
+        <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-75" />
+        <span>
+          <strong className="font-semibold">{st.apiNoticeTitle}: </strong>
+          {geminiConfigured ? st.apiConfiguredNote : st.apiUnavailableNote}
+        </span>
+      </p>
     </div>
   );
 }
@@ -1030,8 +1013,8 @@ function StudioSlider({
   onChange: (n: number) => void;
 }) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex justify-between text-xs">
+    <div className="space-y-1">
+      <div className="flex justify-between text-[11px]">
         <span className="font-medium seller-heading">{label}</span>
         <span className="font-mono tabular-nums seller-muted">
           {!suffix && value > 0 ? `+${value}` : value}

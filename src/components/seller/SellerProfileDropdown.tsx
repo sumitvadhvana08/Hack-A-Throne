@@ -39,7 +39,12 @@ export function SellerProfileDropdown({
 }: SellerProfileDropdownProps) {
   const { availableRoles } = useAuth();
   const [open, setOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [artisan.avatarUrl]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,9 +86,18 @@ export function SellerProfileDropdown({
         onClick={() => setOpen((v) => !v)}
         className="inline-flex h-10 items-center gap-2 rounded-full border border-pb-border bg-pb-paper pl-1.5 pr-3 text-xs font-semibold text-pb-ink shadow-xs transition-colors hover:bg-pb-mist cursor-pointer"
       >
-        <span className="grid size-7 place-items-center rounded-full bg-pb-ink text-[11px] font-bold text-pb-zest">
-          {initials}
-        </span>
+        {artisan.avatarUrl && !imgError ? (
+          <img
+            src={artisan.avatarUrl}
+            alt={artisan.name}
+            onError={() => setImgError(true)}
+            className="size-7 rounded-full object-cover border border-pb-border"
+          />
+        ) : (
+          <span className="grid size-7 place-items-center rounded-full bg-pb-ink text-[11px] font-bold text-pb-zest">
+            {initials}
+          </span>
+        )}
         <span className="hidden md:inline max-w-[116px] truncate">
           {artisan.name}
         </span>
@@ -102,9 +116,18 @@ export function SellerProfileDropdown({
           {/* Header Info */}
           <div className="bg-pb-mist/80 px-4 py-3.5 border-b border-pb-border">
             <div className="flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pb-ink text-sm font-bold text-pb-zest">
-                {initials}
-              </span>
+              {artisan.avatarUrl && !imgError ? (
+                <img
+                  src={artisan.avatarUrl}
+                  alt={artisan.name}
+                  onError={() => setImgError(true)}
+                  className="size-10 shrink-0 rounded-full object-cover border border-pb-border"
+                />
+              ) : (
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pb-ink text-sm font-bold text-pb-zest">
+                  {initials}
+                </span>
+              )}
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-pb-ink">
                   {artisan.name}

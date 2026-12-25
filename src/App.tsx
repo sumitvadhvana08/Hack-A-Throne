@@ -9,6 +9,7 @@ import { StudioWizard } from "./components/StudioWizard.tsx";
 import { ThemeToggle, type ThemeMode } from "./components/ui/ThemeToggle.tsx";
 import { useAuth } from "./context/AuthContext.tsx";
 import { api } from "./lib/api.ts";
+import { mergeArtisanWithOverride } from "./lib/artisanProfileStore.ts";
 import { subscribeRealtimeEvents } from "./lib/realtime.ts";
 import {
   enqueueOfflineListing,
@@ -216,9 +217,10 @@ export default function App() {
     async (silent = false) => {
       try {
         const data = await api.bootstrap();
-        setArtisans(data.artisans || []);
+        const loadedArtisans = (data.artisans || []).map(mergeArtisanWithOverride);
+        setArtisans(loadedArtisans);
         const backendActiveId = (data as { activeArtisanId?: string | null }).activeArtisanId;
-        setActiveArtisanId((prev) => backendActiveId || prev || data.artisans?.[0]?.id || "");
+        setActiveArtisanId((prev) => backendActiveId || prev || loadedArtisans[0]?.id || "");
         const loadedBuyer = data.buyerProfile || EMPTY_BUYER_PROFILE;
         if (authUser && authRole === "buyer") {
           setBuyerProfile({
@@ -428,11 +430,12 @@ export default function App() {
   }, []);
 
   const handleArtisanAuthenticated = useCallback((artisan: Artisan) => {
+    const merged = mergeArtisanWithOverride(artisan);
     setArtisans((prev) => {
-      const exists = prev.some((a) => a.id === artisan.id);
-      return exists ? prev.map((a) => (a.id === artisan.id ? artisan : a)) : [artisan, ...prev];
+      const exists = prev.some((a) => a.id === merged.id);
+      return exists ? prev.map((a) => (a.id === merged.id ? merged : a)) : [merged, ...prev];
     });
-    setActiveArtisanId(artisan.id);
+    setActiveArtisanId(merged.id);
   }, []);
 
   const handleProductCreated = useCallback((product: Product) => {

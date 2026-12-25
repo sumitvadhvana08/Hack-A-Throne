@@ -900,7 +900,11 @@ export function BuyerApp(props: BuyerAppProps) {
           isHomeActive={route === "dashboard"}
           isArtisansActive={route === "artisans"}
           onOpenDrawer={() => setDrawerOpen(true)}
-          onGoHome={() => onNavigate(isSellerOrAdminBrowsing ? "/marketplace/explore" : "/buyer/dashboard")}
+          onGoHome={() => {
+            resetAllFilters();
+            onNavigate(`${catalogBase}/dashboard`);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
           onSelectCategory={(slug) => handleSelectCategory(slug)}
           onOpenArtisans={() => onNavigate(`${catalogBase}/artisans`)}
         />

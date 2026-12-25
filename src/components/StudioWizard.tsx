@@ -40,15 +40,6 @@ import { VoiceButton } from "./VoiceButton.tsx";
 import { SELLER_I18N } from "./seller/sellerI18n.ts";
 import "./seller/seller.css";
 
-const SAMPLE_PHOTOS: Array<{ label: string; category: CraftCategory; url: string }> = [
-  { label: "Banarasi Silk", category: "textile", url: "/src/assets/images/craft_banarasi_silk_1797765146892.jpg" },
-  { label: "Blue Pottery", category: "pottery", url: "/src/assets/images/craft_blue_pottery_1797765149344.jpg" },
-  { label: "Dhokra Brass", category: "metalwork", url: "/src/assets/images/craft_dhokra_brass_1797765148418.jpg" },
-  { label: "Kutch Shawl", category: "textile", url: "/src/assets/images/craft_kutch_shawl_1797765150017.jpg" },
-  { label: "Rosewood Elephant", category: "wood", url: "/src/assets/images/craft_wooden_elephant_1797765149498.jpg" },
-  { label: "Terracotta Necklace", category: "jewelry", url: "/src/assets/images/craft_terracotta_necklace_1797765148686.jpg" },
-];
-
 const BACKDROP_SWATCHES: Array<{ id: BackdropStyle; swatch: string }> = [
   { id: "white", swatch: "#FFFFFF" },
   { id: "stone", swatch: "#EFECE6" },
@@ -105,7 +96,7 @@ export function StudioWizard({
 
   // Step 1: Photo Studio State
   const [category, setCategory] = useState<CraftCategory>(artisan.craftFocus);
-  const [rawImageUrl, setRawImageUrl] = useState<string>(SAMPLE_PHOTOS[1].url);
+  const [rawImageUrl, setRawImageUrl] = useState<string>("");
   const [enhancedImageUrl, setEnhancedImageUrl] = useState<string>("");
   const [enhanceMethod, setEnhanceMethod] = useState<"gemini_image" | "cloudflare_flux" | "java_cutout" | "java_basic" | null>(null);
   const [sameProductVerified, setSameProductVerified] = useState<boolean>(true);
@@ -114,6 +105,7 @@ export function StudioWizard({
   const [backdrop, setBackdrop] = useState<BackdropStyle>("white");
   const [format, setFormat] = useState<AspectFormat>("4:3");
   const [enhancing, setEnhancing] = useState(false);
+  const previewRunIdRef = useRef(0);
   const [imageAnalysis, setImageAnalysis] = useState<ImageAnalysisOutput | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
@@ -203,6 +195,38 @@ export function StudioWizard({
   useEffect(() => {
     setInputLang(language);
   }, [language]);
+
+  // Apply live on-device studio background and crop ratio preview
+  async function applyStudioPreview(
+    nextBackdrop: BackdropStyle,
+    nextFormat: AspectFormat,
+    nextCategory: CraftCategory = category
+  ) {
+    if (!rawImageUrl) return;
+    const runId = ++previewRunIdRef.current;
+    setErrorMsg(null);
+    setEnhancing(true);
+    try {
+      const out = await enhanceProductImage(rawImageUrl, {
+        backdrop: nextBackdrop,
+        format: nextFormat,
+        category: nextCategory,
+        outputSize: 960,
+        sharpnessOffset: 6,
+        removeBackground: true,
+      });
+      if (runId !== previewRunIdRef.current) return;
+      setEnhancedImageUrl(out);
+      setEnhanceMethod(null);
+      setSameProductVerified(true);
+      setCompareMode(false);
+    } catch {
+      if (runId !== previewRunIdRef.current) return;
+      setErrorMsg("Could not apply background or crop ratio to this image.");
+    } finally {
+      if (runId === previewRunIdRef.current) setEnhancing(false);
+    }
+  }
 
   // Real backend AI enhancement trigger (calls POST /api/ai/enhance-image + /api/ai/analyze-image)
   async function handleEnhanceWithAI() {
@@ -810,7 +834,7 @@ export function StudioWizard({
                   ) : compareMode && enhancedImageUrl ? (
                     <div
                       ref={compareRef}
-                      className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3] select-none"
+                      className={`relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg mx-auto max-h-[420px] select-none ${format === "1:1" ? "aspect-square" : format === "4:5" ? "aspect-[4/5]" : "aspect-[4/3]"}`}
                       onMouseDown={() => {
                         isDraggingSliderRef.current = true;
                       }}
@@ -845,48 +869,29 @@ export function StudioWizard({
                       </span>
                     </div>
                   ) : (
-                    <div className="relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg aspect-[4/3]">
-                      {(enhancedImageUrl || rawImageUrl) && (
+                    <div
+                      className={`relative rounded-2xl overflow-hidden border seller-divider seller-checker-bg mx-auto max-h-[420px] flex items-center justify-center ${format === "1:1" ? "aspect-square" : format === "4:5" ? "aspect-[4/5]" : "aspect-[4/3]"}`}
+                    >
+                      {(enhancedImageUrl || rawImageUrl) ? (
                         <img
                           src={enhancedImageUrl || rawImageUrl}
                           alt={enhancedImageUrl ? w.after : w.before}
                           className={`w-full h-full object-contain transition-opacity ${enhancing ? "opacity-40" : "opacity-100"}`}
                         />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2 p-6 text-center seller-muted">
+                          <Camera className="w-8 h-8 opacity-50" />
+                          <p className="text-xs font-medium">{s.studio.noImageYet}</p>
+                        </div>
                       )}
                       {enhancing && (
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/25 backdrop-blur-[2px] text-white">
                           <Loader2 className="w-8 h-8 animate-spin text-[#c6f03a]" />
-                          <span className="text-xs font-bold">Enhancing with AI...</span>
+                          <span className="text-xs font-bold">Applying studio edits...</span>
                         </div>
                       )}
                     </div>
                   )}
-                </div>
-
-                {/* Sample Gallery */}
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold seller-muted">{w.useSample}</p>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {SAMPLE_PHOTOS.map((sample) => (
-                      <button
-                        key={sample.url}
-                        type="button"
-                        onClick={() => {
-                          setHandoffEnhanced(false);
-                          setRawImageUrl(sample.url);
-                          setEnhancedImageUrl("");
-                          setCategory(sample.category);
-                          setCompareMode(false);
-                          setImageAnalysis(null);
-                        }}
-                        className={`rounded-xl overflow-hidden border-2 cursor-pointer aspect-square ${rawImageUrl === sample.url ? "border-[#477fe8]" : "border-transparent"
-                          }`}
-                        title={sample.label}
-                      >
-                        <img src={sample.url} alt={sample.label} className="w-full h-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
 
@@ -989,6 +994,7 @@ export function StudioWizard({
                           onClick={() => {
                             setHandoffEnhanced(false);
                             setBackdrop(opt.id);
+                            void applyStudioPreview(opt.id, format, category);
                           }}
                           className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer ${backdrop === opt.id ? "seller-nav-item-active" : "seller-btn-secondary"
                             }`}
@@ -1014,6 +1020,7 @@ export function StudioWizard({
                         onClick={() => {
                           setHandoffEnhanced(false);
                           setFormat(fmt);
+                          void applyStudioPreview(backdrop, fmt, category);
                         }}
                         className={`min-h-[40px] rounded-xl text-xs font-mono font-semibold cursor-pointer ${format === fmt ? "seller-nav-item-active" : "seller-btn-secondary"
                           }`}
@@ -1126,14 +1133,6 @@ export function StudioWizard({
                   <p className="text-[11px] seller-muted leading-relaxed">
                     {hasSpeechApi && (!recording || usingWebSpeech) ? w.speechLiveHint : w.speechFallbackHint}
                   </p>
-
-                  <button
-                    type="button"
-                    onClick={() => setTranscript(w.sampleTranscript)}
-                    className="seller-btn-secondary w-full min-h-[40px] rounded-full text-xs cursor-pointer"
-                  >
-                    {w.sampleVoice}
-                  </button>
                 </div>
 
                 <div className="md:col-span-7 space-y-4">

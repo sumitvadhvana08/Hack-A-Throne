@@ -160,7 +160,7 @@ export function CategoryDrawer({
                 icon={<Home className="size-4" />}
                 label="Home"
                 active={activeRoute === "dashboard"}
-                onClick={() => go(`${basePath}/${basePath === "/marketplace" ? "explore" : "dashboard"}`)}
+                onClick={() => go(`${basePath}/dashboard`)}
               />
               <DrawerLink
                 icon={<LayoutGrid className="size-4" />}

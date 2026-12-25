@@ -38,6 +38,7 @@ import {
 import { LANGUAGES } from "../../i18n/translations.ts";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { api } from "../../lib/api.ts";
+import { saveArtisanProfileOverride } from "../../lib/artisanProfileStore.ts";
 import type { QueuedListing } from "../../lib/offlineQueue.ts";
 import type {
   Artisan,
@@ -342,6 +343,16 @@ export function SellerApp(props: SellerAppProps) {
     avatarUrl: activeArtisan.avatarUrl,
   });
   const [profileSaving, setProfileSaving] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [pendingAvatarUrl, setPendingAvatarUrl] = useState<string | null>(null);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+
+  useEffect(() => {
+    if (route !== "profile") {
+      setIsEditingProfile(false);
+      setPendingAvatarUrl(null);
+    }
+  }, [route]);
 
   useEffect(() => {
     setProfileForm({
@@ -818,14 +829,93 @@ export function SellerApp(props: SellerAppProps) {
   // Profile actions
   function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showToast("Please select a valid image file.", "error");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
+      if (typeof reader.result !== "string") return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 512;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+          setProfileForm((prev) => ({ ...prev, avatarUrl: dataUrl }));
+          setPendingAvatarUrl(dataUrl);
+        } else {
+          setProfileForm((prev) => ({ ...prev, avatarUrl: reader.result as string }));
+          setPendingAvatarUrl(reader.result as string);
+        }
+      };
+      img.onerror = () => {
         setProfileForm((prev) => ({ ...prev, avatarUrl: reader.result as string }));
-      }
+        setPendingAvatarUrl(reader.result as string);
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  async function handleSaveAvatar() {
+    if (!pendingAvatarUrl) return;
+    setAvatarSaving(true);
+    try {
+      const savedLocally = saveArtisanProfileOverride(activeArtisan.id, {
+        avatarUrl: pendingAvatarUrl,
+      });
+      if (!savedLocally) {
+        showToast("Could not save profile photo in browser storage.", "error");
+        return;
+      }
+      const nextArtisan: Artisan = {
+        ...activeArtisan,
+        avatarUrl: pendingAvatarUrl,
+      };
+      onArtisanUpdated(nextArtisan);
+      setPendingAvatarUrl(null);
+      showToast("Profile photo updated.");
+      // Best-effort sync to backend (currently backend ignores base64 avatarUrl on PATCH /api/artisans/{id})
+      api.updateArtisan(activeArtisan.id, { avatarUrl: pendingAvatarUrl }).catch(() => {});
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : s.common.errorGeneric, "error");
+    } finally {
+      setAvatarSaving(false);
+    }
+  }
+
+  function handleCancelAvatar() {
+    setPendingAvatarUrl(null);
+    setProfileForm((prev) => ({ ...prev, avatarUrl: activeArtisan.avatarUrl }));
+  }
+
+  function handleCancelEditProfile() {
+    setProfileForm({
+      name: activeArtisan.name,
+      businessName: activeArtisan.businessName || "",
+      cluster: activeArtisan.cluster,
+      state: activeArtisan.state,
+      craftFocus: activeArtisan.craftFocus,
+      bio: activeArtisan.bio,
+      yearsOfExperience: activeArtisan.yearsOfExperience ?? 0,
+      productsManufactured: activeArtisan.productsManufactured || "",
+      productionCapacity: activeArtisan.productionCapacity,
+      contactPhone: activeArtisan.contactPhone || activeArtisan.phoneMasked,
+      certifications: activeArtisan.certifications || "",
+      avatarUrl: activeArtisan.avatarUrl,
+    });
+    setPendingAvatarUrl(null);
+    setIsEditingProfile(false);
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -836,11 +926,39 @@ export function SellerApp(props: SellerAppProps) {
     }
     setProfileSaving(true);
     try {
-      const { artisan } = await api.updateArtisan(activeArtisan.id, {
-        ...profileForm,
+      const fullPatch = {
+        name: profileForm.name.trim(),
+        businessName: profileForm.businessName.trim(),
+        cluster: profileForm.cluster.trim(),
+        state: profileForm.state.trim(),
+        craftFocus: profileForm.craftFocus,
+        bio: profileForm.bio.trim(),
+        yearsOfExperience: profileForm.yearsOfExperience,
+        productsManufactured: profileForm.productsManufactured.trim(),
+        productionCapacity: profileForm.productionCapacity.trim(),
+        contactPhone: profileForm.contactPhone.trim(),
+        certifications: profileForm.certifications.trim(),
+        avatarUrl: profileForm.avatarUrl,
         preferredLanguage: language,
+      };
+
+      const { artisan } = await api.updateArtisan(activeArtisan.id, {
+        name: fullPatch.name,
+        cluster: fullPatch.cluster,
+        state: fullPatch.state,
+        craftFocus: fullPatch.craftFocus,
+        bio: fullPatch.bio,
+        productionCapacity: fullPatch.productionCapacity,
+        preferredLanguage: fullPatch.preferredLanguage,
       });
-      onArtisanUpdated(artisan);
+
+      saveArtisanProfileOverride(activeArtisan.id, fullPatch);
+      onArtisanUpdated({
+        ...artisan,
+        ...fullPatch,
+      });
+      setPendingAvatarUrl(null);
+      setIsEditingProfile(false);
       showToast(s.profile.savedToast);
     } catch (err) {
       showToast(err instanceof Error ? err.message : s.common.errorGeneric, "error");
@@ -2559,35 +2677,216 @@ export function SellerApp(props: SellerAppProps) {
           )}
 
           {/* ============== BUSINESS PROFILE ============== */}
-          {route === "profile" && (
-            <form onSubmit={handleSaveProfile} className="seller-card p-6 sm:p-8 max-w-3xl space-y-6">
-              <div className="space-y-1">
-                <h1 className="seller-display text-2xl sm:text-3xl seller-heading">{s.profile.title}</h1>
-                <p className="text-sm seller-muted">{s.profile.subtitle}</p>
+          {route === "profile" && !isEditingProfile && (
+            <div className="seller-card p-6 sm:p-8 max-w-3xl space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="seller-display text-2xl sm:text-3xl seller-heading">{s.profile.title}</h1>
+                  <p className="text-sm seller-muted">{s.profile.subtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingProfile(true)}
+                  className="seller-btn-primary inline-flex items-center gap-2 min-h-[42px] px-5 rounded-full text-sm cursor-pointer shrink-0"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  <span>Edit Profile</span>
+                </button>
               </div>
 
-              <div className="seller-alert-info rounded-2xl px-4 py-2.5 text-xs">
-                {s.profile.privacyNote}
+              {/* Identity & Profile Photo */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-5 pb-6 border-b seller-divider">
+                <div className="relative shrink-0">
+                  {pendingAvatarUrl || activeArtisan.avatarUrl ? (
+                    <img
+                      src={pendingAvatarUrl || activeArtisan.avatarUrl}
+                      alt={activeArtisan.name}
+                      className="w-24 h-24 rounded-3xl object-cover border seller-divider"
+                    />
+                  ) : (
+                    <div className="w-24 h-24 rounded-3xl bg-pb-ink text-pb-zest grid place-items-center text-2xl font-bold border seller-divider">
+                      {(activeArtisan.name || "A")
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase())
+                        .join("")}
+                    </div>
+                  )}
+                  <label
+                    title={s.profile.avatarUpload}
+                    className="absolute -bottom-1.5 -right-1.5 size-8 rounded-full seller-btn-ink grid place-items-center cursor-pointer shadow-sm"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+                  </label>
+                </div>
+
+                <div className="space-y-2.5 min-w-0">
+                  <h2 className="seller-display text-xl sm:text-2xl seller-heading truncate">
+                    {activeArtisan.businessName || activeArtisan.name}
+                  </h2>
+                  <p className="text-sm seller-muted">
+                    {activeArtisan.name}
+                    {activeArtisan.cluster || activeArtisan.state
+                      ? ` · ${[activeArtisan.cluster, activeArtisan.state].filter(Boolean).join(", ")}`
+                      : ""}
+                  </p>
+                  {pendingAvatarUrl && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSaveAvatar}
+                        disabled={avatarSaving}
+                        className="seller-btn-primary inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs cursor-pointer disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{avatarSaving ? s.common.loading : "Save Photo"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCancelAvatar}
+                        disabled={avatarSaving}
+                        className="seller-btn-secondary inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full text-xs cursor-pointer disabled:opacity-60"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>{s.common.cancel}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Read-only Profile Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {[
+                  { label: s.profile.businessName, value: activeArtisan.businessName },
+                  { label: s.profile.artisanName, value: activeArtisan.name },
+                  { label: s.profile.locationLabel, value: activeArtisan.cluster },
+                  { label: s.profile.stateLabel, value: activeArtisan.state },
+                  { label: s.profile.craftSpecialisation, value: s.categories[activeArtisan.craftFocus] },
+                  {
+                    label: s.profile.yearsExperience,
+                    value:
+                      activeArtisan.yearsOfExperience != null
+                        ? `${activeArtisan.yearsOfExperience} yrs`
+                        : "",
+                  },
+                  { label: s.profile.productionCapacity, value: activeArtisan.productionCapacity },
+                  {
+                    label: s.profile.contactPhone,
+                    value: activeArtisan.contactPhone || activeArtisan.phoneMasked,
+                  },
+                ].map((item) => (
+                  <div key={item.label} className="seller-card-sub rounded-2xl px-4 py-3 space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide seller-muted">
+                      {item.label}
+                    </p>
+                    <p className="text-sm font-medium seller-heading break-words">
+                      {item.value || "—"}
+                    </p>
+                  </div>
+                ))}
+
+                <div className="seller-card-sub rounded-2xl px-4 py-3 space-y-1 sm:col-span-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide seller-muted">
+                    {s.profile.productsManufactured}
+                  </p>
+                  <p className="text-sm font-medium seller-heading break-words">
+                    {activeArtisan.productsManufactured || "—"}
+                  </p>
+                </div>
+
+                <div className="seller-card-sub rounded-2xl px-4 py-3 space-y-1 sm:col-span-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide seller-muted">
+                    {s.profile.certifications}
+                  </p>
+                  <p className="text-sm font-medium seller-heading break-words">
+                    {activeArtisan.certifications || "—"}
+                  </p>
+                </div>
+
+                <div className="seller-card-sub rounded-2xl px-4 py-3 space-y-1 sm:col-span-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide seller-muted">
+                    {s.profile.businessDesc}
+                  </p>
+                  <p className="text-sm seller-heading leading-relaxed whitespace-pre-wrap break-words">
+                    {activeArtisan.bio || "—"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {route === "profile" && isEditingProfile && (
+            <form onSubmit={handleSaveProfile} className="seller-card p-6 sm:p-8 max-w-3xl space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="seller-display text-2xl sm:text-3xl seller-heading">{s.profile.title}</h1>
+                  <p className="text-sm seller-muted">{s.profile.subtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelEditProfile}
+                  className="seller-btn-secondary inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full text-xs cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{s.common.cancel}</span>
+                </button>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                <img
-                  src={profileForm.avatarUrl}
-                  alt={profileForm.name}
-                  className="w-20 h-20 rounded-3xl object-cover border seller-divider shrink-0"
-                />
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="seller-display text-xl seller-heading">
-                      {profileForm.businessName || profileForm.name}
-                    </h2>
-                    {renderBadge(activeArtisan.verifiedStatus)}
-                  </div>
-                  <label className="seller-btn-secondary inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full text-xs cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{s.profile.avatarUpload}</span>
+                <div className="relative shrink-0">
+                  {profileForm.avatarUrl ? (
+                    <img
+                      src={profileForm.avatarUrl}
+                      alt={profileForm.name}
+                      className="w-20 h-20 rounded-3xl object-cover border seller-divider"
+                    />
+                  ) : (
+                    <div className="w-20 h-20 rounded-3xl bg-pb-ink text-pb-zest grid place-items-center text-xl font-bold border seller-divider">
+                      {(profileForm.name || "A")
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase())
+                        .join("")}
+                    </div>
+                  )}
+                  <label
+                    title={s.profile.avatarUpload}
+                    className="absolute -bottom-1 -right-1 size-7 rounded-full seller-btn-ink grid place-items-center cursor-pointer shadow-sm"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
                     <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
                   </label>
+                </div>
+                <div className="space-y-2">
+                  <h2 className="seller-display text-xl seller-heading">
+                    {profileForm.businessName || profileForm.name}
+                  </h2>
+                  {pendingAvatarUrl && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSaveAvatar}
+                        disabled={avatarSaving}
+                        className="seller-btn-primary inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full text-xs cursor-pointer disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{avatarSaving ? s.common.loading : "Save Photo"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCancelAvatar}
+                        disabled={avatarSaving}
+                        className="seller-btn-secondary inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-xs cursor-pointer disabled:opacity-60"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>{s.common.cancel}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2691,14 +2990,24 @@ export function SellerApp(props: SellerAppProps) {
                 </label>
               </div>
 
-              <button
-                type="submit"
-                disabled={profileSaving}
-                className="seller-btn-primary min-h-[48px] px-6 rounded-full text-sm flex items-center gap-2 cursor-pointer"
-              >
-                <Check className="w-4 h-4" />
-                <span>{profileSaving ? s.common.loading : s.profile.saveBtn}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="seller-btn-primary min-h-[48px] px-6 rounded-full text-sm flex items-center gap-2 cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{profileSaving ? s.common.loading : s.profile.saveBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelEditProfile}
+                  disabled={profileSaving}
+                  className="seller-btn-secondary min-h-[48px] px-5 rounded-full text-sm cursor-pointer disabled:opacity-60"
+                >
+                  {s.common.cancel}
+                </button>
+              </div>
             </form>
           )}
 

@@ -38,12 +38,6 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | nul
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
-const SAMPLE_NOTES: Record<LanguageCode, string> = {
-  en: "Handwoven Banarasi mulberry silk saree with antique gold zari floral border. Crafted in Varanasi over 48 hours, 6.2m length with matching blouse piece.",
-  hi: "वाराणसी में हाथ से बुनी गई शुद्ध बनारसी मलबरी सिल्क साड़ी, एंटीक गोल्ड जरी बॉर्डर के साथ। लंबाई 6.2 मीटर, मैचिंग ब्लाउज पीस सहित।",
-  gu: "કચ્છની મહિલા કારીગરો દ્વારા હાથભરત કરેલી ઊની શાલ, અસલી મિરર વર્ક અને ભૌમિતિક ડિઝાઇન સાથે. શિયાળા માટે નરમ અને ગરમ.",
-};
-
 const CATEGORIES: Array<{ id: CraftCategory; label: string }> = [
   { id: "textile", label: "Textiles & Handloom" },
   { id: "pottery", label: "Pottery & Ceramics" },
@@ -197,7 +191,7 @@ export function AiCataloguerPage({
     e.preventDefault();
     const text = transcript.trim();
     if (!text) {
-      setErrorMsg("Please speak or type a craft description first, or load a sample.");
+      setErrorMsg("Please speak or type a craft description first.");
       return;
     }
     setErrorMsg(null);
@@ -387,16 +381,6 @@ export function AiCataloguerPage({
                     label="Listen"
                   />
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTranscript(SAMPLE_NOTES[inputLang]);
-                    setErrorMsg(null);
-                  }}
-                  className="text-xs font-semibold text-pb-ink underline decoration-pb-zest decoration-2 underline-offset-2 cursor-pointer"
-                >
-                  Load sample
-                </button>
               </div>
             </div>
             <textarea
