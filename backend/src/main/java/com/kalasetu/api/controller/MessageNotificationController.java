@@ -62,7 +62,10 @@ public class MessageNotificationController {
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         BuyerProfile buyer = requireBuyer(principal);
-        List<ChatMessage> all = messageRepository.findByBuyerIdOrderByCreatedAtAsc(buyer.getId());
+        List<ChatMessage> all = messageRepository.findByBuyerIdOrderByCreatedAtAsc(buyer.getId())
+                .stream()
+                .filter(m -> !selfDealingPolicy.isSelfChat(m))
+                .toList();
 
         Map<Long, List<ChatMessage>> byArtisan = all.stream()
                 .collect(Collectors.groupingBy(m -> m.getArtisan().getId(), LinkedHashMap::new, Collectors.toList()));
@@ -102,7 +105,7 @@ public class MessageNotificationController {
                     buyer.getId(), artisanId, PageRequest.of(safePage, safeSize)
             );
             return ResponseEntity.ok(Map.of(
-                    "messages", result.getContent().stream().map(this::toSafeMessageDto).toList(),
+                    "messages", result.getContent().stream().filter(m -> !selfDealingPolicy.isSelfChat(m)).map(this::toSafeMessageDto).toList(),
                     "page", result.getNumber(),
                     "size", result.getSize(),
                     "totalElements", result.getTotalElements(),
@@ -110,7 +113,10 @@ public class MessageNotificationController {
             ));
         }
 
-        List<ChatMessage> msgs = messageRepository.findByBuyerIdOrderByCreatedAtAsc(buyer.getId());
+        List<ChatMessage> msgs = messageRepository.findByBuyerIdOrderByCreatedAtAsc(buyer.getId())
+                .stream()
+                .filter(m -> !selfDealingPolicy.isSelfChat(m))
+                .toList();
         return ResponseEntity.ok(Map.of("messages", msgs.stream().map(this::toSafeMessageDto).toList()));
     }
 

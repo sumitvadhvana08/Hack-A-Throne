@@ -1,11 +1,13 @@
 com\kalasetu\api\service\RealtimeEventServiceTest.class
 com\kalasetu\api\service\ai\ImageVerificationAndCutoutTest.class
+com\kalasetu\api\service\ProductPdfServiceTest.class
 com\kalasetu\api\service\ai\ImageEnhancementV3Test.class
 com\kalasetu\api\service\ai\PricingEngineTest.class
 com\kalasetu\api\service\GoogleAuthServiceTest.class
 com\kalasetu\api\controller\AuthControllerTest.class
 com\kalasetu\api\controller\SellerSecurityIntegrationTest.class
 com\kalasetu\api\service\InquiryOrderServiceTest.class
+com\kalasetu\api\service\ProductDeletePersistenceTest.class
 com\kalasetu\api\service\ai\CatalogPostProcessorTest.class
 com\kalasetu\api\service\ProductDeleteServiceTest.class
 com\kalasetu\api\service\ai\GeminiQuotaParserTest.class

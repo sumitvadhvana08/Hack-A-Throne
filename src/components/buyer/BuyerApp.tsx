@@ -88,6 +88,7 @@ interface BuyerAppProps {
   inquiries: BuyerInquiry[];
   orders: MarketplaceOrder[];
   messages: ChatMessage[];
+  ownArtisanId?: string;
   savedProductIds: string[];
   savedArtisanIds: string[];
   language: LanguageCode;
@@ -127,6 +128,7 @@ export function BuyerApp(props: BuyerAppProps) {
     inquiries,
     orders,
     messages,
+    ownArtisanId,
     savedProductIds,
     savedArtisanIds,
     language,
@@ -450,6 +452,10 @@ export function BuyerApp(props: BuyerAppProps) {
     e.preventDefault();
     const text = draftMessage.trim();
     if (!text || !activeThreadArtisanId) return;
+    if (ownArtisanId && activeThreadArtisanId === ownArtisanId) {
+      showNotice("err", "You cannot message your own artisan studio.");
+      return;
+    }
     const artisan = artisans.find((a) => a.id === activeThreadArtisanId);
     setSendingMsg(true);
     try {
@@ -603,6 +609,19 @@ export function BuyerApp(props: BuyerAppProps) {
     ? artisans.find((a) => a.id === activeProduct.artisanId) || null
     : null;
 
+  // Record a product view via GET /api/products/{id} once per detail open so the seller's
+  // Business Analytics view counter increments in DB and pushes live via SSE.
+  const lastTrackedViewIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (route !== "product-detail" || !selectedProductId) {
+      lastTrackedViewIdRef.current = null;
+      return;
+    }
+    if (lastTrackedViewIdRef.current === selectedProductId) return;
+    lastTrackedViewIdRef.current = selectedProductId;
+    api.getProduct(selectedProductId).catch(() => {});
+  }, [route, selectedProductId]);
+
   const states = useMemo(
     () => Array.from(new Set(artisans.map((a) => a.state))).sort(),
     [artisans]
@@ -619,29 +638,36 @@ export function BuyerApp(props: BuyerAppProps) {
   );
 
   const sortedThreadArtisans = useMemo(() => {
-    return [...artisans].sort((a, b) => {
-      const aMsgs = messages.filter((m) => m.artisanId === a.id);
-      const bMsgs = messages.filter((m) => m.artisanId === b.id);
+    const eligible = ownArtisanId ? artisans.filter((a) => a.id !== ownArtisanId) : artisans;
+    return [...eligible].sort((a, b) => {
+      const aMsgs = messages.filter((m) => m.artisanId === a.id && (!ownArtisanId || m.artisanId !== ownArtisanId));
+      const bMsgs = messages.filter((m) => m.artisanId === b.id && (!ownArtisanId || m.artisanId !== ownArtisanId));
       const aLast = aMsgs.length ? new Date(aMsgs[aMsgs.length - 1].createdAt).getTime() : 0;
       const bLast = bMsgs.length ? new Date(bMsgs[bMsgs.length - 1].createdAt).getTime() : 0;
       if (bLast !== aLast) return bLast - aLast;
       return a.name.localeCompare(b.name);
     });
-  }, [artisans, messages]);
+  }, [artisans, messages, ownArtisanId]);
 
   const unreadMessagesCount = useMemo(
-    () => messages.filter((m) => m.senderRole === "seller" && m.read === false).length,
-    [messages]
+    () =>
+      messages.filter(
+        (m) => m.senderRole === "seller" && m.read === false && (!ownArtisanId || m.artisanId !== ownArtisanId)
+      ).length,
+    [messages, ownArtisanId]
   );
 
   const threadMessages = useMemo(
-    () => messages.filter((m) => m.artisanId === activeThreadArtisanId),
-    [messages, activeThreadArtisanId]
+    () =>
+      activeThreadArtisanId && (!ownArtisanId || activeThreadArtisanId !== ownArtisanId)
+        ? messages.filter((m) => m.artisanId === activeThreadArtisanId)
+        : [],
+    [messages, activeThreadArtisanId, ownArtisanId]
   );
 
   useEffect(() => {
     if (route !== "messages") return;
-    if (!activeThreadArtisanId && sortedThreadArtisans[0]?.id) {
+    if ((!activeThreadArtisanId || (ownArtisanId && activeThreadArtisanId === ownArtisanId)) && sortedThreadArtisans[0]?.id) {
       setActiveThreadArtisanId(sortedThreadArtisans[0].id);
       return;
     }
@@ -1521,22 +1547,28 @@ export function BuyerApp(props: BuyerAppProps) {
                           setArtisanFilter(art.name);
                           setCategoryFilter("all");
                           setAiResult(null);
-                          onNavigate("/buyer/explore");
+                          onNavigate(`${catalogBase}/explore`);
                         }}
                         className="flex-1 h-10 rounded-full bg-pb-ink text-pb-paper text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
                       >
                         View Catalog
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveThreadArtisanId(art.id);
-                          onNavigate("/buyer/messages");
-                        }}
-                        className="h-10 px-4 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer"
-                      >
-                        Chat
-                      </button>
+                      {ownArtisanId && art.id === ownArtisanId ? (
+                        <span className="h-10 px-4 rounded-full border border-pb-border bg-pb-mist text-xs font-semibold text-pb-ink-muted inline-flex items-center">
+                          Your Studio
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveThreadArtisanId(art.id);
+                            onNavigate(`${catalogBase}/messages`);
+                          }}
+                          className="h-10 px-4 rounded-full border border-pb-border bg-pb-paper hover:bg-pb-mist text-xs font-semibold text-pb-ink cursor-pointer"
+                        >
+                          Chat
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

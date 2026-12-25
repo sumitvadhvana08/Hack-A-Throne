@@ -13,6 +13,7 @@ import com.kalasetu.api.service.InquiryOrderService;
 import com.kalasetu.api.service.MarketplaceDtoMapper;
 import com.kalasetu.api.service.ProductService;
 import com.kalasetu.api.service.ProfileService;
+import com.kalasetu.api.service.SelfDealingPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,6 +40,7 @@ public class BootstrapController {
     private final UserRepository userRepository;
     private final MarketplaceDtoMapper mapper;
     private final AiProperties aiProperties;
+    private final SelfDealingPolicy selfDealingPolicy;
 
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> health() {
@@ -71,6 +73,7 @@ public class BootstrapController {
         List<Map<String, Object>> sentInquiries = Collections.emptyList();
         List<Map<String, Object>> sentOrders = Collections.emptyList();
         List<Map<String, Object>> messages = Collections.emptyList();
+        List<Map<String, Object>> sentMessages = Collections.emptyList();
         String activeArtisanId = null;
 
         if (principal != null) {
@@ -87,7 +90,10 @@ public class BootstrapController {
                     sentInquiries = inquiries;
                     sentOrders = orders;
                     messages = messageRepository.findByBuyerIdOrderByCreatedAtAsc(bp.getId())
-                            .stream().map(mapper::toMessageDto).toList();
+                            .stream()
+                            .filter(m -> !selfDealingPolicy.isSelfChat(m))
+                            .map(mapper::toMessageDto).toList();
+                    sentMessages = messages;
                 } else if ("SELLER".equals(activeRole)) {
                     Artisan artisan = profileService.ensureArtisanProfile(user);
                     BuyerProfile bp = profileService.ensureBuyerProfile(user);
@@ -97,16 +103,15 @@ public class BootstrapController {
                     orders = inquiryOrderService.listArtisanOrders(artisan.getId());
                     sentInquiries = inquiryOrderService.listBuyerInquiries(bp, null);
                     sentOrders = inquiryOrderService.listBuyerOrders(bp);
-                    java.util.LinkedHashMap<String, Map<String, Object>> mergedMsgs = new java.util.LinkedHashMap<>();
-                    for (var m : messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId())) {
-                        var dto = mapper.toMessageDto(m);
-                        mergedMsgs.put(String.valueOf(dto.get("id")), dto);
-                    }
-                    for (var m : messageRepository.findByBuyerIdOrderByCreatedAtAsc(bp.getId())) {
-                        var dto = mapper.toMessageDto(m);
-                        mergedMsgs.putIfAbsent(String.valueOf(dto.get("id")), dto);
-                    }
-                    messages = new java.util.ArrayList<>(mergedMsgs.values());
+                    // Keep seller-inbox chats strictly separate from outgoing buyer chats; never include self-chats.
+                    messages = messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId())
+                            .stream()
+                            .filter(m -> !selfDealingPolicy.isSelfChat(m))
+                            .map(mapper::toMessageDto).toList();
+                    sentMessages = messageRepository.findByBuyerIdOrderByCreatedAtAsc(bp.getId())
+                            .stream()
+                            .filter(m -> !selfDealingPolicy.isSelfChat(m))
+                            .map(mapper::toMessageDto).toList();
                     notifications = notificationRepository.findByArtisanIdOrderByCreatedAtDesc(artisan.getId())
                             .stream().map(mapper::toNotificationDto).toList();
                 } else if ("ADMIN".equals(activeRole)) {
@@ -128,6 +133,7 @@ public class BootstrapController {
         payload.put("sentInquiries", sentInquiries);
         payload.put("sentOrders", sentOrders);
         payload.put("messages", messages);
+        payload.put("sentMessages", sentMessages);
         payload.put("savedProductIds", savedProductIds);
         payload.put("savedArtisanIds", savedArtisanIds);
         payload.put("notifications", notifications);

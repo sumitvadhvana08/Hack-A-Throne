@@ -256,6 +256,41 @@ export const api = {
       gemPayload: Record<string, unknown>;
     }>(`/api/products/${id}/gem-export`),
 
+  downloadProductPdf: async (id: string, fallbackName = "product"): Promise<void> => {
+    const token = getAccessToken();
+    const res = await fetch(`${API_BASE_URL}/api/products/${encodeURIComponent(id)}/pdf`, {
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      credentials: "include",
+    });
+    if (!res.ok) {
+      let msg = "Could not generate product PDF.";
+      try {
+        const err = (await res.json()) as { message?: string };
+        if (err?.message) msg = err.message;
+      } catch {
+        // ignore non-JSON error
+      }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get("Content-Disposition") || "";
+    const match = cd.match(/filename="?([^";]+)"?/i);
+    const safeSlug = (fallbackName || "product")
+      .replace(/[^A-Za-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48);
+    const filename = match?.[1] || `${safeSlug || "product"}-details.pdf`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  },
+
   getInquiries: (status?: string) =>
     requestJson<{ inquiries: BuyerInquiry[] }>(
       status ? `/api/inquiries?status=${encodeURIComponent(status)}` : "/api/inquiries"

@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.kalasetu.api.service.ProductDeletePersistenceTest
 -------------------------------------------------------------------------------
-Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.290 s -- in com.kalasetu.api.service.ProductDeletePersistenceTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.424 s -- in com.kalasetu.api.service.ProductDeletePersistenceTest

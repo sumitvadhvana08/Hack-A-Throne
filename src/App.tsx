@@ -74,6 +74,7 @@ export default function App() {
   const [sentInquiries, setSentInquiries] = useState<BuyerInquiry[]>([]);
   const [sentOrders, setSentOrders] = useState<MarketplaceOrder[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sentMessages, setSentMessages] = useState<ChatMessage[]>([]);
   const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
   const [savedArtisanIds, setSavedArtisanIds] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<ArtisanNotification[]>([]);
@@ -157,6 +158,7 @@ export default function App() {
     setSentInquiries([]);
     setSentOrders([]);
     setMessages([]);
+    setSentMessages([]);
     setSavedProductIds([]);
     setSavedArtisanIds([]);
     setNotifications([]);
@@ -239,6 +241,7 @@ export default function App() {
         setSentInquiries(data.sentInquiries || (authRole === "buyer" ? data.inquiries || [] : []));
         setSentOrders(data.sentOrders || (authRole === "buyer" ? data.orders || [] : []));
         setMessages(data.messages || []);
+        setSentMessages(data.sentMessages || (authRole === "buyer" ? data.messages || [] : []));
         setSavedProductIds(data.savedProductIds || []);
         setSavedArtisanIds(data.savedArtisanIds || []);
         setNotifications(data.notifications || []);
@@ -291,24 +294,34 @@ export default function App() {
         } else if (event === "message") {
           const msg = data as ChatMessage;
           if (!msg.id) return;
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === msg.id)) {
-              return prev.map((m) => (m.id === msg.id ? msg : m));
-            }
-            return [...prev, msg];
-          });
+          const isSelfChat =
+            Boolean(activeArtisanId) &&
+            Boolean(buyerProfile.id) &&
+            msg.artisanId === activeArtisanId &&
+            msg.buyerId === buyerProfile.id;
+          if (isSelfChat) return;
+          const upsert = (prev: ChatMessage[]) =>
+            prev.some((m) => m.id === msg.id) ? prev.map((m) => (m.id === msg.id ? msg : m)) : [...prev, msg];
+          if (authRole === "seller") {
+            if (msg.artisanId === activeArtisanId) setMessages(upsert);
+            if (msg.buyerId === buyerProfile.id && msg.artisanId !== activeArtisanId) setSentMessages(upsert);
+          } else {
+            setMessages(upsert);
+            setSentMessages(upsert);
+          }
         } else if (event === "messages_read") {
           const evt = data as { buyerId?: string; artisanId?: string; readerRole?: string };
           const targetSender = evt.readerRole === "buyer" ? "seller" : "buyer";
-          setMessages((prev) =>
+          const markRead = (prev: ChatMessage[]) =>
             prev.map((m) => {
               const matchesBuyer = !evt.buyerId || m.buyerId === evt.buyerId;
               const matchesArtisan = !evt.artisanId || m.artisanId === evt.artisanId;
               return matchesBuyer && matchesArtisan && m.senderRole === targetSender
                 ? { ...m, read: true }
                 : m;
-            })
-          );
+            });
+          setMessages(markRead);
+          setSentMessages(markRead);
         } else if (event === "inquiry_updated") {
           const inq = data as BuyerInquiry;
           if (!inq.id) return;
@@ -474,22 +487,40 @@ export default function App() {
     setOrders((prev) => prev.map((o) => (o.id === ord.id ? ord : o)));
   }, []);
 
-  const handleMessageSent = useCallback((msg: ChatMessage) => {
-    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev.map((m) => (m.id === msg.id ? msg : m)) : [...prev, msg]));
-  }, []);
+  const handleMessageSent = useCallback(
+    (msg: ChatMessage) => {
+      const isSelfChat =
+        Boolean(activeArtisanId) &&
+        Boolean(buyerProfile.id) &&
+        msg.artisanId === activeArtisanId &&
+        msg.buyerId === buyerProfile.id;
+      if (isSelfChat) return;
+      const upsert = (prev: ChatMessage[]) =>
+        prev.some((m) => m.id === msg.id) ? prev.map((m) => (m.id === msg.id ? msg : m)) : [...prev, msg];
+      if (selectedRole === "seller") {
+        if (msg.artisanId === activeArtisanId) setMessages(upsert);
+        if (msg.buyerId === buyerProfile.id && msg.artisanId !== activeArtisanId) setSentMessages(upsert);
+      } else {
+        setMessages(upsert);
+        setSentMessages(upsert);
+      }
+    },
+    [activeArtisanId, buyerProfile.id, selectedRole]
+  );
 
   const handleMessagesRead = useCallback(
     (filter: { artisanId?: string; buyerId?: string; readerRole: "buyer" | "seller" }) => {
       const targetSender = filter.readerRole === "buyer" ? "seller" : "buyer";
-      setMessages((prev) =>
+      const markRead = (prev: ChatMessage[]) =>
         prev.map((m) => {
           const matchArtisan = !filter.artisanId || m.artisanId === filter.artisanId;
           const matchBuyer = !filter.buyerId || m.buyerId === filter.buyerId;
           return matchArtisan && matchBuyer && m.senderRole === targetSender
             ? { ...m, read: true }
             : m;
-        })
-      );
+        });
+      setMessages(markRead);
+      setSentMessages(markRead);
     },
     []
   );
@@ -661,6 +692,7 @@ export default function App() {
           inquiries={inquiries}
           orders={orders}
           messages={messages}
+          ownBuyerId={buyerProfile.id !== "guest" ? buyerProfile.id : undefined}
           notifications={notifications}
           offlineMode={offlineMode}
           onToggleOffline={() => setOfflineMode((v) => !v)}
@@ -716,7 +748,8 @@ export default function App() {
           products={products}
           inquiries={isMarketplaceAlias && selectedRole === "seller" ? sentInquiries : inquiries}
           orders={isMarketplaceAlias && selectedRole === "seller" ? sentOrders : orders}
-          messages={messages}
+          messages={isMarketplaceAlias && selectedRole === "seller" ? sentMessages : messages}
+          ownArtisanId={selectedRole === "seller" && activeArtisan?.id ? activeArtisan.id : undefined}
           savedProductIds={savedProductIds}
           savedArtisanIds={savedArtisanIds}
           language={language}

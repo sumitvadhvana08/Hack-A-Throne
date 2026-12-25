@@ -38,7 +38,6 @@ import {
 import { LANGUAGES } from "../../i18n/translations.ts";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { api } from "../../lib/api.ts";
-import { exportProductToPdf } from "../../lib/productPdf.ts";
 import type { QueuedListing } from "../../lib/offlineQueue.ts";
 import type {
   Artisan,
@@ -89,6 +88,7 @@ interface SellerAppProps {
   inquiries: BuyerInquiry[];
   orders: MarketplaceOrder[];
   messages: ChatMessage[];
+  ownBuyerId?: string;
   notifications: ArtisanNotification[];
   offlineMode: boolean;
   onToggleOffline: () => void;
@@ -119,6 +119,7 @@ export function SellerApp(props: SellerAppProps) {
     inquiries,
     orders,
     messages,
+    ownBuyerId,
     notifications,
     onOpenWizard,
     onProductUpdated,
@@ -149,8 +150,11 @@ export function SellerApp(props: SellerAppProps) {
     [orders, activeArtisan.id]
   );
   const myMessages = useMemo(
-    () => messages.filter((m) => m.artisanId === activeArtisan.id),
-    [messages, activeArtisan.id]
+    () =>
+      messages.filter(
+        (m) => m.artisanId === activeArtisan.id && (!ownBuyerId || m.buyerId !== ownBuyerId)
+      ),
+    [messages, activeArtisan.id, ownBuyerId]
   );
   const myNotifications = useMemo(
     () => notifications.filter((n) => n.artisanId === activeArtisan.id && !n.read),
@@ -272,7 +276,7 @@ export function SellerApp(props: SellerAppProps) {
     }
 
     for (const inq of myInquiries) {
-      if (!inq.buyerId || map.has(inq.buyerId)) continue;
+      if (!inq.buyerId || inq.buyerId === ownBuyerId || map.has(inq.buyerId)) continue;
       map.set(inq.buyerId, {
         buyerId: inq.buyerId,
         buyerOrg: inq.organization || inq.buyerName || "Buyer",
@@ -285,7 +289,7 @@ export function SellerApp(props: SellerAppProps) {
     }
 
     return Array.from(map.values()).sort((a, b) => b.lastAt - a.lastAt);
-  }, [myMessages, myInquiries]);
+  }, [myMessages, myInquiries, ownBuyerId]);
 
   const unreadMessagesCount = useMemo(
     () => myMessages.filter((m) => m.senderRole === "buyer" && m.read === false).length,
@@ -658,10 +662,7 @@ export function SellerApp(props: SellerAppProps) {
     if (exportingId === p.id) return;
     setExportingId(p.id);
     try {
-      await exportProductToPdf(p, {
-        categoryLabel: s.categories[p.category],
-        language,
-      });
+      await api.downloadProductPdf(p.id, p.sku || p.titleEn);
       showToast("Product PDF downloaded.");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not export PDF.", "error");

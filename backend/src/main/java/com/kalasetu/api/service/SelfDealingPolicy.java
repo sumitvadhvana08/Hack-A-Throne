@@ -1,6 +1,7 @@
 package com.kalasetu.api.service;
 
 import com.kalasetu.api.entity.Artisan;
+import com.kalasetu.api.entity.ChatMessage;
 import com.kalasetu.api.entity.Product;
 import com.kalasetu.api.exception.ForbiddenException;
 import org.springframework.stereotype.Component;
@@ -46,5 +47,16 @@ public class SelfDealingPolicy {
         if (buyerUserId != null && buyerUserId.equals(sellerUserId)) {
             throw new ForbiddenException(ERROR_CODE, ERROR_MESSAGE);
         }
+    }
+
+    /** Returns true when a chat message belongs to the same person acting as both buyer and seller. */
+    public boolean isSelfChat(ChatMessage message) {
+        if (message == null || message.getBuyer() == null || message.getArtisan() == null) {
+            return false;
+        }
+        if (message.getBuyer().getUser() == null || message.getArtisan().getUser() == null) {
+            return false;
+        }
+        return message.getBuyer().getUser().getId().equals(message.getArtisan().getUser().getId());
     }
 }

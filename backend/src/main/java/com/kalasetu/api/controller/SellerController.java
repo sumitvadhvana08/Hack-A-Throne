@@ -291,7 +291,10 @@ public class SellerController {
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         Artisan artisan = resolveArtisan(principal);
-        List<ChatMessage> all = messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId());
+        List<ChatMessage> all = messageRepository.findByArtisanIdOrderByCreatedAtAsc(artisan.getId())
+                .stream()
+                .filter(m -> !selfDealingPolicy.isSelfChat(m))
+                .toList();
         Map<Long, List<ChatMessage>> byBuyer = all.stream()
                 .filter(m -> m.getBuyer() != null)
                 .collect(Collectors.groupingBy(m -> m.getBuyer().getId(), LinkedHashMap::new, Collectors.toList()));
@@ -329,7 +332,7 @@ public class SellerController {
                 artisan.getId(), buyerId, PageRequest.of(safePage, safeSize)
         );
         return ResponseEntity.ok(Map.of(
-                "messages", result.getContent().stream().map(this::toSafeMessageDto).toList(),
+                "messages", result.getContent().stream().filter(m -> !selfDealingPolicy.isSelfChat(m)).map(this::toSafeMessageDto).toList(),
                 "page", result.getNumber(),
                 "size", result.getSize(),
                 "totalElements", result.getTotalElements(),

@@ -181,9 +181,25 @@ public class ProductService {
         Product p = productRepository.findById(id)
                 .filter(prod -> prod.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
-        productRepository.incrementViews(id);
+        Long ownerUserId = (p.getArtisan() != null && p.getArtisan().getUser() != null)
+                ? p.getArtisan().getUser().getId()
+                : null;
+        boolean isOwnerView = viewerUserId != null && viewerUserId.equals(ownerUserId);
+
+        if (!isOwnerView) {
+            productRepository.incrementViews(id);
+            p = productRepository.findById(id).orElse(p);
+        }
+
+        Map<String, Object> productDto = mapper.toProductDto(p, viewerUserId);
+        if (!isOwnerView && ownerUserId != null) {
+            Map<String, Object> sellerDto = mapper.toProductDto(p, ownerUserId);
+            realtimeEventService.publishAfterCommit(
+                    () -> realtimeEventService.sendToUser(ownerUserId, "product_updated", sellerDto)
+            );
+        }
         return Map.of(
-                "product", mapper.toProductDto(p, viewerUserId),
+                "product", productDto,
                 "artisan", mapper.toArtisanDto(p.getArtisan())
         );
     }

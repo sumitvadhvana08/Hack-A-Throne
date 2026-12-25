@@ -1,5 +1,6 @@
 com\kalasetu\api\controller\AiController$RateBucket.class
 com\kalasetu\api\enums\InquiryStatus.class
+com\kalasetu\api\service\ProductPdfService.class
 com\kalasetu\api\config\CloudflareProperties.class
 com\kalasetu\api\service\GoogleAuthService$GoogleAuthResult.class
 com\kalasetu\api\config\AuthProperties$Jwt.class
@@ -49,6 +50,7 @@ com\kalasetu\api\exception\ResourceNotFoundException.class
 com\kalasetu\api\enums\CraftCategory.class
 com\kalasetu\api\entity\EmailOtp.class
 com\kalasetu\api\repository\UserRepository.class
+com\kalasetu\api\service\ProductPdfService$PdfDocument.class
 com\kalasetu\api\entity\BuyerProfile.class
 com\kalasetu\api\security\OAuth2AuthorizationCodeStore$CodePayload.class
 com\kalasetu\api\config\DevDataSeeder.class

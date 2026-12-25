@@ -6,10 +6,14 @@ import com.kalasetu.api.enums.UserRole;
 import com.kalasetu.api.exception.ResourceNotFoundException;
 import com.kalasetu.api.repository.UserRepository;
 import com.kalasetu.api.security.UserPrincipal;
+import com.kalasetu.api.service.ProductPdfService;
 import com.kalasetu.api.service.ProductService;
 import com.kalasetu.api.service.ProfileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -30,6 +34,7 @@ import java.util.Map;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductPdfService productPdfService;
     private final ProfileService profileService;
     private final UserRepository userRepository;
 
@@ -100,5 +105,14 @@ public class ProductController {
     @GetMapping("/{id}/gem-export")
     public ResponseEntity<Map<String, Object>> gemExport(@PathVariable Long id) {
         return ResponseEntity.ok(productService.buildGemExport(id));
+    }
+
+    @GetMapping(value = "/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> downloadPdf(@PathVariable Long id) {
+        ProductPdfService.PdfDocument pdf = productPdfService.generateProductPdf(id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment().filename(pdf.filename()).build());
+        return new ResponseEntity<>(pdf.bytes(), headers, HttpStatus.OK);
     }
 }

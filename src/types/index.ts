@@ -271,6 +271,7 @@ export interface BootstrapPayload {
   sentInquiries?: BuyerInquiry[];
   sentOrders?: MarketplaceOrder[];
   messages: ChatMessage[];
+  sentMessages?: ChatMessage[];
   savedProductIds: string[];
   savedArtisanIds: string[];
   notifications: ArtisanNotification[];
